@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ES2022",
+    "outDir": "dist/main",
+    "declaration": false
+  },
+  "include": ["src/main/**/*.ts", "src/shared/**/*.ts"]
+}
