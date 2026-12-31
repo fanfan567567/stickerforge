@@ -1,46 +1,62 @@
-export const IPC_CHANNELS = {
-  // App
-  APP_INFO: 'app:info',
+import type { PlatformType, ImageFormat } from './sticker';
 
-  // Stickers
-  STICKERS_LIST: 'stickers:list',
-  STICKERS_GET: 'stickers:get',
-  STICKERS_UPDATE: 'stickers:update',
-  STICKERS_DELETE: 'stickers:delete',
-  STICKERS_SEARCH: 'stickers:search',
+export interface ImportProgressEvent {
+  current: number;
+  total: number;
+  filename?: string;
+  imported: number;
+  duplicates: number;
+  failed: number;
+}
 
-  // Collections
-  COLLECTIONS_LIST: 'collections:list',
-  COLLECTIONS_TREE: 'collections:tree',
-  COLLECTIONS_CREATE: 'collections:create',
-  COLLECTIONS_UPDATE: 'collections:update',
-  COLLECTIONS_DELETE: 'collections:delete',
-  COLLECTIONS_ADD_STICKERS: 'collections:add-stickers',
-  COLLECTIONS_REMOVE_STICKERS: 'collections:remove-stickers',
+export interface ImportSummary {
+  total: number;
+  imported: number;
+  duplicates: number;
+  failed: number;
+  skipped: number;
+  importedIds: string[];
+  errors: string[];
+  cancelled: boolean;
+}
 
-  // Tags
-  TAGS_LIST: 'tags:list',
-  TAGS_CREATE: 'tags:create',
-  TAGS_DELETE: 'tags:delete',
-  TAGS_SET_FOR_STICKER: 'tags:set-for-sticker',
+export interface ExportProgressEvent {
+  current: number;
+  total: number;
+  name?: string;
+}
 
-  // Conversion
-  CONVERSION_START: 'conversion:start',
-  CONVERSION_CANCEL: 'conversion:cancel',
-  CONVERSION_HISTORY: 'conversion:history',
-  CONVERSION_PROGRESS: 'conversion:progress',
+export interface ConvertRequest {
+  stickerId: string;
+  targetFormat: ImageFormat;
+  options?: {
+    quality?: number;
+    maxWidth?: number;
+    maxHeight?: number;
+    preserveAnimation?: boolean;
+    loopCount?: number;
+  };
+  /** Directory to write the converted file into. Defaults to the app's exports/convert folder. */
+  outputDir?: string;
+}
 
-  // Import/Export
-  IMPORT_START: 'import:start',
-  IMPORT_PROGRESS: 'import:progress',
-  EXPORT_START: 'export:start',
+export interface ConvertResultItem {
+  stickerId: string;
+  name: string;
+  ok: boolean;
+  outputPath?: string;
+  outputFormat?: ImageFormat;
+  sizeBefore?: number;
+  sizeAfter?: number;
+  elapsedMs?: number;
+  error?: string;
+}
 
-  // File System
-  FILE_DIALOG_OPEN: 'file:dialog-open',
-  FILE_DIALOG_FOLDER: 'file:dialog-folder',
-  FILE_GET_THUMBNAIL: 'file:get-thumbnail',
+export interface AppInfo {
+  version: string;
+  platform: string;
+  dataPath: string;
+  exportsPath: string;
+}
 
-  // Settings
-  SETTINGS_GET: 'settings:get',
-  SETTINGS_UPDATE: 'settings:update',
-} as const;
+export type { PlatformType };

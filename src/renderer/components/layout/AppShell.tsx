@@ -13,9 +13,7 @@ const AppShell: React.FC<Props> = ({ children }) => {
       <TitleBar />
       <div className="app-body">
         <Sidebar />
-        <main className="app-content">
-          {children}
-        </main>
+        <main className="app-content">{children}</main>
       </div>
       <StatusBar />
     </div>

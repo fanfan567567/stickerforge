@@ -1,16 +1,23 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Menu } from 'antd';
+import { Menu, Typography } from 'antd';
 import {
   AppstoreOutlined,
   SwapOutlined,
   FolderOutlined,
   SettingOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
+import { useCollectionStore } from '../../stores/collection-store';
 
 const Sidebar: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { collections, fetchCollections } = useCollectionStore();
+
+  useEffect(() => {
+    void fetchCollections();
+  }, []);
 
   const selectedKey = () => {
     if (location.pathname.startsWith('/convert')) return '/convert';
@@ -19,23 +26,62 @@ const Sidebar: React.FC = () => {
     return '/';
   };
 
-  const items = [
-    { key: '/', icon: <AppstoreOutlined />, label: '表情包浏览' },
+  const items: any[] = [
+    { key: '/', icon: <AppstoreOutlined />, label: '表情包库' },
     { key: '/convert', icon: <SwapOutlined />, label: '格式转换' },
     { key: '/collections', icon: <FolderOutlined />, label: '合集管理' },
-    { key: '/settings', icon: <SettingOutlined />, label: '设置' },
   ];
+
+  // Show up to 8 collections as shortcuts
+  const shortcuts = collections.slice(0, 8).map(c => ({
+    key: `/collection/${c.id}`,
+    icon: <FolderOutlined />,
+    label: c.name,
+  }));
 
   return (
     <div className="app-sidebar">
-      <Menu
-        mode="inline"
-        selectedKeys={[selectedKey()]}
-        items={items}
-        onClick={({ key }) => navigate(key)}
-        style={{ background: 'transparent', borderRight: 0 }}
-        theme="dark"
-      />
+      <div className="app-sidebar__section">
+        <Menu
+          mode="inline"
+          selectedKeys={[selectedKey()]}
+          items={items}
+          onClick={({ key }) => navigate(key)}
+          style={{ background: 'transparent', borderRight: 0 }}
+          theme="dark"
+        />
+      </div>
+
+      {shortcuts.length > 0 && (
+        <div className="app-sidebar__section app-sidebar__collections">
+          <Typography.Text className="app-sidebar__label">我的合集</Typography.Text>
+          <Menu
+            mode="inline"
+            selectedKeys={[location.pathname]}
+            items={shortcuts}
+            onClick={({ key }) => navigate(key)}
+            style={{ background: 'transparent', borderRight: 0 }}
+            theme="dark"
+          />
+        </div>
+      )}
+
+      <div style={{ flex: 1 }} />
+
+      <div className="app-sidebar__section">
+        <Menu
+          mode="inline"
+          selectedKeys={[selectedKey()]}
+          items={[{ key: '/settings', icon: <SettingOutlined />, label: '设置' }]}
+          onClick={({ key }) => navigate(key)}
+          style={{ background: 'transparent', borderRight: 0 }}
+          theme="dark"
+        />
+        <div className="app-sidebar__hint">
+          <ThunderboltOutlined style={{ marginRight: 6 }} />
+          微信 · QQ · Telegram · Discord 表情互导
+        </div>
+      </div>
     </div>
   );
 };

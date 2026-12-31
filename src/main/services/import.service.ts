@@ -1,26 +1,24 @@
 import type { Database } from 'sql.js';
+import { readFileSync } from 'fs';
+import { v7 as uuidv7 } from 'uuid';
 import { StickerService } from './sticker.service';
 import { adapterRegistry } from '../adapters';
-import type { PlatformType, Sticker } from '@shared/types/sticker';
+import { hashBuffer } from '../utils/hash';
 import { saveDb } from '../db';
-
-export interface ImportProgress {
-  current: number;
-  total: number;
-  stickerId?: string;
-}
+import type { PlatformType } from '@shared/types/sticker';
+import type { ImportProgressEvent, ImportSummary } from '@shared/types/ipc';
+import type { ScannedFile } from '@shared/types/platform';
 
 export class ImportService {
   private stickerService: StickerService;
-  private progressCallbacks: Array<(p: ImportProgress) => void> = [];
-  private currentProgress: ImportProgress = { current: 0, total: 0 };
+  private progressCallbacks: Array<(p: ImportProgressEvent) => void> = [];
   private cancelled = false;
 
   constructor(db: Database) {
     this.stickerService = new StickerService(db);
   }
 
-  onProgress(callback: (p: ImportProgress) => void): () => void {
+  onProgress(callback: (p: ImportProgressEvent) => void): () => void {
     this.progressCallbacks.push(callback);
     return () => {
       this.progressCallbacks = this.progressCallbacks.filter(c => c !== callback);
@@ -31,50 +29,75 @@ export class ImportService {
     this.cancelled = true;
   }
 
-  async importFromPath(
-    sourcePath: string,
-    platform: PlatformType,
-    options?: Record<string, unknown>,
-  ): Promise<string[]> {
+  private emit(evt: ImportProgressEvent): void {
+    for (const cb of this.progressCallbacks) {
+      try { cb({ ...evt }); } catch { /* ignore listener errors */ }
+    }
+  }
+
+  async importFromPaths(paths: string[], platform: PlatformType = 'generic'): Promise<ImportSummary> {
     this.cancelled = false;
-    const adapter = adapterRegistry.get(platform) || adapterRegistry.detect(sourcePath);
-    if (!adapter) throw new Error(`No adapter found for platform: ${platform}`);
+    const adapter = adapterRegistry.get(platform) || adapterRegistry.get('generic')!;
 
-    const result = await adapter.import(sourcePath, options);
-    const stickers = result.stickers;
-    const importedIds: string[] = [];
+    const summary: ImportSummary = {
+      total: 0, imported: 0, duplicates: 0, failed: 0, skipped: 0,
+      importedIds: [], errors: [], cancelled: false,
+    };
 
-    this.currentProgress = { current: 0, total: stickers.length };
-    this.emitProgress();
-
-    // Check for duplicates by hash before importing
-    for (let i = 0; i < stickers.length; i++) {
-      if (this.cancelled) break;
-
+    // 1) Scan sources
+    const files: ScannedFile[] = [];
+    for (const p of paths) {
       try {
-        const sticker = await this.stickerService.importSticker(
-          stickers[i].buffer.toString('base64'),
-        );
-        // Actually, importSticker should take a file path
-        importedIds.push(sticker.id);
-      } catch (err) {
-        console.error(`Failed to import ${stickers[i].filename}:`, err);
+        const result = await adapter.scan(p);
+        files.push(...result.files);
+        summary.skipped += result.skipped;
+      } catch (err: any) {
+        summary.errors.push(`${p}: ${err?.message || '扫描失败'}`);
+      }
+    }
+    summary.total = files.length;
+    this.emit({ current: 0, total: summary.total, imported: 0, duplicates: 0, failed: 0 });
+
+    // 2) Import one by one
+    const seenHashes = new Set<string>();
+    for (let i = 0; i < files.length; i++) {
+      if (this.cancelled) {
+        summary.cancelled = true;
+        break;
+      }
+      const file = files[i];
+      try {
+        const buffer = readFileSync(file.path);
+        const hash = hashBuffer(buffer);
+        if (seenHashes.has(hash) || this.stickerService.findByHash(hash)) {
+          summary.duplicates++;
+        } else {
+          const id = uuidv7();
+          await this.stickerService.importSticker(file.path, id, platform, file.metadata);
+          seenHashes.add(hash);
+          summary.imported++;
+          summary.importedIds.push(id);
+        }
+      } catch (err: any) {
+        summary.failed++;
+        if (summary.errors.length < 30) {
+          summary.errors.push(`${file.filename}: ${err?.message || '导入失败'}`);
+        }
       }
 
-      this.currentProgress = { current: i + 1, total: stickers.length, stickerId: importedIds[importedIds.length - 1] };
-      this.emitProgress();
+      this.emit({
+        current: i + 1,
+        total: summary.total,
+        filename: file.filename,
+        imported: summary.imported,
+        duplicates: summary.duplicates,
+        failed: summary.failed,
+      });
 
-      // Save database periodically
-      if (i % 10 === 0) saveDb();
+      if ((i + 1) % 20 === 0) saveDb();
     }
 
     saveDb();
-    return importedIds;
-  }
-
-  private emitProgress(): void {
-    for (const cb of this.progressCallbacks) {
-      cb({ ...this.currentProgress });
-    }
+    return summary;
   }
 }

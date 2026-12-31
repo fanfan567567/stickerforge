@@ -1,15 +1,26 @@
 import type { Database } from 'sql.js';
+import { unlinkSync, existsSync } from 'fs';
+import { resolve, sep } from 'path';
 import { StickerRepository } from '../db/repositories/sticker.repo';
 import { TagRepository } from '../db/repositories/tag.repo';
 import { importFile } from '../processing/pipeline';
-import type { Sticker, CreateStickerDTO, PaginationOpts, FilterOpts, PaginatedResult } from '@shared/types/sticker';
+import { PATHS } from '../utils/paths';
+import type { Sticker, CreateStickerDTO, PaginationOpts, FilterOpts, PaginatedResult, PlatformType } from '@shared/types/sticker';
 import type { Tag, CreateTagDTO } from '@shared/types/tag';
-import type { ConversionRequest, ConversionResult } from '@shared/types/conversion';
-import type { Collection } from '@shared/types/collection';
-import { v7 as uuidv7 } from 'uuid';
+
+function safeUnlink(filePath: string | null | undefined): void {
+  if (!filePath) return;
+  try {
+    const resolved = resolve(filePath);
+    const base = resolve(PATHS.base);
+    if (resolved.startsWith(base + sep) && existsSync(resolved)) {
+      unlinkSync(resolved);
+    }
+  } catch { /* ignore */ }
+}
 
 export class StickerService {
-  private stickerRepo: StickerRepository;
+  readonly stickerRepo: StickerRepository;
   private tagRepo: TagRepository;
 
   constructor(db: Database) {
@@ -17,7 +28,6 @@ export class StickerService {
     this.tagRepo = new TagRepository(db);
   }
 
-  // Sticker CRUD
   getStickers(opts: PaginationOpts & FilterOpts): PaginatedResult<Sticker> {
     return this.stickerRepo.findAll(opts);
   }
@@ -31,7 +41,12 @@ export class StickerService {
   }
 
   deleteStickers(ids: string[]): void {
+    const stickers = this.stickerRepo.findByIds(ids);
     this.stickerRepo.deleteMany(ids);
+    for (const s of stickers) {
+      safeUnlink(s.filePath);
+      safeUnlink(s.thumbnailPath);
+    }
   }
 
   searchStickers(query: string, opts?: FilterOpts): Sticker[] {
@@ -42,26 +57,38 @@ export class StickerService {
     return this.stickerRepo.getStats();
   }
 
-  // Import
-  async importSticker(sourcePath: string): Promise<Sticker> {
-    const id = uuidv7();
-    const result = await importFile(sourcePath, id);
-    const name = result.normalized.metadata.originalFilename || `sticker_${id.slice(0, 8)}`;
+  findByHash(hash: string): Sticker | null {
+    return this.stickerRepo.findByHash(hash);
+  }
 
-    const dto: CreateStickerDTO = {
+  // Import
+  async importSticker(
+    sourcePath: string,
+    id: string,
+    platform?: PlatformType,
+    metadata?: Record<string, unknown>,
+  ): Promise<Sticker> {
+    const result = await importFile(sourcePath, id);
+    const normalized = result.normalized;
+    const originalFilename = normalized.metadata.originalFilename || sourcePath.split(/[\\/]/).pop() || '';
+    const name = originalFilename.replace(/\.[^.]+$/, '').trim() || `表情_${id.slice(-4)}`;
+
+    const dto: CreateStickerDTO & { id: string } = {
+      id,
       name,
       filePath: result.filePath,
-      originalName: result.normalized.metadata.originalFilename || null,
-      format: result.normalized.metadata.originalFormat,
-      width: result.normalized.frames[0].width,
-      height: result.normalized.frames[0].height,
-      isAnimated: result.normalized.isAnimated,
-      frameCount: result.normalized.frames.length,
-      durationMs: result.normalized.durationMs,
+      originalName: originalFilename || undefined,
+      format: result.format,
+      width: normalized.frames[0].width,
+      height: normalized.frames[0].height,
+      isAnimated: normalized.isAnimated,
+      frameCount: normalized.frames.length,
+      durationMs: normalized.isAnimated ? normalized.durationMs : undefined,
       fileSize: result.fileSize,
       thumbnailPath: result.thumbnailPath,
-      sourcePlatform: result.normalized.metadata.originalPlatform,
+      sourcePlatform: platform && platform !== 'generic' ? platform : undefined,
       fileHash: result.fileHash,
+      metadataJson: JSON.stringify({ ...(metadata || {}), originalFilename }),
     };
 
     return this.stickerRepo.create(dto);
@@ -73,7 +100,9 @@ export class StickerService {
   }
 
   createTag(data: CreateTagDTO): Tag {
-    return this.tagRepo.create(data);
+    const existing = this.tagRepo.findByName(data.name.trim());
+    if (existing) return existing;
+    return this.tagRepo.create({ ...data, name: data.name.trim() });
   }
 
   deleteTag(id: string): void {

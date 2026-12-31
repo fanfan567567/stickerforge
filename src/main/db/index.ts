@@ -1,7 +1,7 @@
 import initSqlJs, { type Database } from 'sql.js';
 import { app } from 'electron';
 import { join } from 'path';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'fs';
 import { runMigrations } from './migrations/001_initial';
 
 let db: Database | null = null;
@@ -25,25 +25,50 @@ export async function getDb(): Promise<Database> {
   const SQL = await initSqlJs();
   const dbPath = getDbPath();
 
+  let instance: Database;
   if (existsSync(dbPath)) {
-    const buffer = readFileSync(dbPath);
-    db = new SQL.Database(buffer);
+    try {
+      const buffer = readFileSync(dbPath);
+      instance = new SQL.Database(buffer);
+    } catch (err) {
+      console.error('[db] Failed to load database, starting fresh:', err);
+      instance = new SQL.Database();
+    }
   } else {
-    db = new SQL.Database();
+    instance = new SQL.Database();
   }
 
-  db.run('PRAGMA journal_mode=WAL');
-  db.run('PRAGMA foreign_keys=ON');
-
-  runMigrations(db);
-
-  return db;
+  instance.run('PRAGMA foreign_keys=ON');
+  runMigrations(instance);
+  db = instance;
+  return instance;
 }
 
+let dirty = false;
+
+/** Persist the in-memory sql.js database to disk (atomic write). */
 export function saveDb(): void {
   if (!db) return;
-  const data = db.export();
-  writeFileSync(getDbPath(), Buffer.from(data));
+  try {
+    const data = db.export();
+    const dbPath = getDbPath();
+    const tmpPath = dbPath + '.tmp';
+    writeFileSync(tmpPath, Buffer.from(data));
+    try {
+      renameSync(tmpPath, dbPath);
+    } catch {
+      // Windows may fail to rename over an existing file
+      try { unlinkSync(dbPath); } catch { /* ignore */ }
+      renameSync(tmpPath, dbPath);
+    }
+    dirty = false;
+  } catch (err) {
+    console.error('[db] saveDb failed:', err);
+  }
+}
+
+export function markDirty(): void {
+  dirty = true;
 }
 
 export function closeDb(): void {
@@ -59,8 +84,8 @@ let saveInterval: ReturnType<typeof setInterval> | null = null;
 export function startAutoSave(): void {
   if (saveInterval) return;
   saveInterval = setInterval(() => {
-    try { saveDb(); } catch {}
-  }, 30_000);
+    if (dirty) saveDb();
+  }, 15_000);
 }
 
 export function stopAutoSave(): void {

@@ -36,4 +36,12 @@ export class CollectionService {
   removeStickersFromCollection(stickerIds: string[], collectionId: string): void {
     this.repo.removeStickers(stickerIds, collectionId);
   }
+
+  getStickerCollectionIds(stickerId: string): string[] {
+    return this.repo.getStickerCollectionIds(stickerId);
+  }
+
+  getStickerIds(collectionId: string): string[] {
+    return this.repo.getStickerIds(collectionId);
+  }
 }

@@ -12,7 +12,7 @@ export default defineConfig({
   build: {
     outDir: 'dist/preload',
     ssr: true,
-    target: 'node18',
+    target: 'node20',
     rollupOptions: {
       input: resolve(__dirname, 'src/preload/index.ts'),
       output: {
@@ -22,7 +22,7 @@ export default defineConfig({
       external: ['electron', ...builtinModules, ...builtinModules.map(m => `node:${m}`)],
     },
     minify: false,
-    sourcemap: true,
-    emptyDirOnBuild: true,
+    sourcemap: false,
+    emptyOutDir: true,
   },
 });

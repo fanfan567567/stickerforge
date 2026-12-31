@@ -1,41 +1,65 @@
+import type { Sticker, PlatformType, ImageFormat, FilterOpts, PaginatedResult } from '@shared/types/sticker';
+import type { Collection, CreateCollectionDTO, UpdateCollectionDTO, CollectionTreeNode } from '@shared/types/collection';
+import type { Tag, CreateTagDTO } from '@shared/types/tag';
+import type { AppSettings } from '@shared/types/settings';
+import type { ExportRequest, ExportSummary } from '@shared/types/platform';
+import type { ImportProgressEvent, ImportSummary, ExportProgressEvent, ConvertRequest, ConvertResultItem, AppInfo } from '@shared/types/ipc';
+
 interface StickerForgeAPI {
-  getAppInfo: () => Promise<{ version: string; platform: string; dataPath: string }>;
+  getAppInfo: () => Promise<AppInfo>;
+  openPath: (target: string) => Promise<void>;
+  showItem: (target: string) => Promise<void>;
 
-  getStickers: (opts: any) => Promise<{ items: any[]; total: number }>;
-  getStickerById: (id: string) => Promise<any>;
-  updateSticker: (id: string, data: any) => Promise<any>;
+  windowMinimize: () => Promise<void>;
+  windowToggleMaximize: () => Promise<boolean>;
+  windowClose: () => Promise<void>;
+  windowIsMaximized: () => Promise<boolean>;
+  onWindowMaximizedChanged: (cb: (maximized: boolean) => void) => () => void;
+
+  getStickers: (opts: { offset: number; limit: number } & FilterOpts) => Promise<PaginatedResult<Sticker>>;
+  getStickerById: (id: string) => Promise<Sticker | null>;
+  updateSticker: (id: string, data: { name?: string; metadataJson?: string }) => Promise<Sticker | null>;
   deleteStickers: (ids: string[]) => Promise<void>;
-  searchStickers: (query: string, opts?: any) => Promise<any[]>;
+  searchStickers: (query: string, opts?: FilterOpts) => Promise<Sticker[]>;
+  getStickerStats: () => Promise<{ total: number; totalSize: number; animated: number; byFormat: Record<string, number> }>;
+  revealSticker: (id: string) => Promise<void>;
+  saveStickerAs: (id: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }>;
+  copyStickerImage: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  getStickerCollections: (stickerId: string) => Promise<string[]>;
+  getStickerTags: (stickerId: string) => Promise<Tag[]>;
 
-  getCollections: () => Promise<any[]>;
-  getCollectionTree: () => Promise<any[]>;
-  createCollection: (data: any) => Promise<any>;
-  updateCollection: (id: string, data: any) => Promise<any>;
+  getCollections: () => Promise<Collection[]>;
+  getCollectionTree: () => Promise<CollectionTreeNode[]>;
+  createCollection: (data: CreateCollectionDTO) => Promise<Collection>;
+  updateCollection: (id: string, data: UpdateCollectionDTO) => Promise<Collection | null>;
   deleteCollection: (id: string) => Promise<void>;
   addStickersToCollection: (stickerIds: string[], collectionId: string) => Promise<void>;
   removeStickersFromCollection: (stickerIds: string[], collectionId: string) => Promise<void>;
 
-  getTags: () => Promise<any[]>;
-  createTag: (data: any) => Promise<any>;
+  getTags: () => Promise<Tag[]>;
+  createTag: (data: CreateTagDTO) => Promise<Tag>;
   deleteTag: (id: string) => Promise<void>;
   setStickerTags: (stickerId: string, tagIds: string[]) => Promise<void>;
 
-  startConversion: (req: any) => Promise<string>;
-  cancelConversion: (jobId: string) => Promise<void>;
-  getConversionHistory: (opts?: any) => Promise<any[]>;
+  convertSticker: (req: ConvertRequest) => Promise<ConvertResultItem>;
+  getConversionHistory: (opts?: { offset: number; limit: number }) => Promise<{ items: any[]; total: number }>;
 
-  importStickers: (source: string, platform: string, opts?: any) => Promise<string[]>;
-  exportStickers: (req: any) => Promise<string[]>;
+  importStickers: (paths: string[], platform: PlatformType) => Promise<ImportSummary>;
+  cancelImport: () => Promise<void>;
+  exportStickers: (req: ExportRequest) => Promise<ExportSummary>;
+  findDefaultPaths: (platform: PlatformType) => Promise<string[]>;
 
-  openFileDialog: (opts: any) => Promise<string[] | null>;
-  openFolderDialog: () => Promise<string | null>;
-  getThumbnailUrl: (stickerId: string) => Promise<string>;
+  openFileDialog: () => Promise<string[] | null>;
+  openFolderDialog: (defaultPath?: string) => Promise<string | null>;
+  showSaveDialog: (opts: { defaultPath?: string; filters?: any[] }) => Promise<string | null>;
+  getPathForFile: (file: File) => string;
 
-  onConversionProgress: (callback: (evt: any) => void) => () => void;
-  onImportProgress: (callback: (evt: any) => void) => () => void;
+  onImportProgress: (cb: (evt: ImportProgressEvent) => void) => () => void;
+  onExportProgress: (cb: (evt: ExportProgressEvent) => void) => () => void;
+  onConversionProgress: (cb: (evt: any) => void) => () => void;
 
-  getSettings: () => Promise<any>;
-  updateSettings: (partial: any) => Promise<any>;
+  getSettings: () => Promise<AppSettings>;
+  updateSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>;
 }
 
 declare global {
@@ -44,4 +68,5 @@ declare global {
   }
 }
 
+export type { Sticker, PlatformType, ImageFormat, FilterOpts, ImageFormat as Format };
 export {};

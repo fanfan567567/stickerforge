@@ -1,8 +1,24 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+
+function subscribe(channel: string, callback: (evt: any) => void): () => void {
+  const handler = (_event: Electron.IpcRendererEvent, data: any) => callback(data);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
 
 const api = {
   // App
   getAppInfo: () => ipcRenderer.invoke('app:info'),
+  openPath: (target: string) => ipcRenderer.invoke('app:open-path', target),
+  showItem: (target: string) => ipcRenderer.invoke('app:show-item', target),
+
+  // Window
+  windowMinimize: () => ipcRenderer.invoke('window:minimize'),
+  windowToggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize'),
+  windowClose: () => ipcRenderer.invoke('window:close'),
+  windowIsMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+  onWindowMaximizedChanged: (cb: (maximized: boolean) => void) =>
+    subscribe('window:maximized-changed', (v) => cb(!!v)),
 
   // Stickers
   getStickers: (opts: unknown) => ipcRenderer.invoke('stickers:list', opts),
@@ -10,6 +26,12 @@ const api = {
   updateSticker: (id: string, data: unknown) => ipcRenderer.invoke('stickers:update', id, data),
   deleteStickers: (ids: string[]) => ipcRenderer.invoke('stickers:delete', ids),
   searchStickers: (query: string, opts?: unknown) => ipcRenderer.invoke('stickers:search', query, opts),
+  getStickerStats: () => ipcRenderer.invoke('stickers:stats'),
+  revealSticker: (id: string) => ipcRenderer.invoke('stickers:reveal', id),
+  saveStickerAs: (id: string) => ipcRenderer.invoke('stickers:save-as', id),
+  copyStickerImage: (id: string) => ipcRenderer.invoke('stickers:copy', id),
+  getStickerCollections: (stickerId: string) => ipcRenderer.invoke('stickers:collections', stickerId),
+  getStickerTags: (stickerId: string) => ipcRenderer.invoke('stickers:tags', stickerId),
 
   // Collections
   getCollections: () => ipcRenderer.invoke('collections:list'),
@@ -29,31 +51,32 @@ const api = {
   setStickerTags: (stickerId: string, tagIds: string[]) => ipcRenderer.invoke('tags:set-for-sticker', stickerId, tagIds),
 
   // Conversion
-  startConversion: (req: unknown) => ipcRenderer.invoke('conversion:start', req),
-  cancelConversion: (jobId: string) => ipcRenderer.invoke('conversion:cancel', jobId),
+  convertSticker: (req: unknown) => ipcRenderer.invoke('conversion:start', req),
   getConversionHistory: (opts?: unknown) => ipcRenderer.invoke('conversion:history', opts),
 
-  // Import/Export
-  importStickers: (source: string, platform: string, opts?: unknown) =>
-    ipcRenderer.invoke('import:start', source, platform, opts),
+  // Import / Export
+  importStickers: (paths: string[], platform: string) => ipcRenderer.invoke('import:start', paths, platform),
+  cancelImport: () => ipcRenderer.invoke('import:cancel'),
   exportStickers: (req: unknown) => ipcRenderer.invoke('export:start', req),
+  findDefaultPaths: (platform: string) => ipcRenderer.invoke('platform:default-paths', platform),
 
-  // File System
-  openFileDialog: (opts: unknown) => ipcRenderer.invoke('file:dialog-open', opts),
-  openFolderDialog: () => ipcRenderer.invoke('file:dialog-folder'),
-  getThumbnailUrl: (stickerId: string) => ipcRenderer.invoke('file:get-thumbnail', stickerId),
+  // Dialogs / filesystem bridge
+  openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),
+  openFolderDialog: (defaultPath?: string) => ipcRenderer.invoke('dialog:open-folder', defaultPath),
+  showSaveDialog: (opts: unknown) => ipcRenderer.invoke('dialog:save', opts),
+  /** Resolve the absolute path of a File dropped from the OS (Electron 32+). */
+  getPathForFile: (file: File) => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return '';
+    }
+  },
 
   // Events
-  onConversionProgress: (callback: (evt: unknown) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, data: unknown) => callback(data);
-    ipcRenderer.on('conversion:progress', handler);
-    return () => ipcRenderer.removeListener('conversion:progress', handler);
-  },
-  onImportProgress: (callback: (evt: unknown) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, data: unknown) => callback(data);
-    ipcRenderer.on('import:progress', handler);
-    return () => ipcRenderer.removeListener('import:progress', handler);
-  },
+  onImportProgress: (cb: (evt: any) => void) => subscribe('import:progress', cb),
+  onExportProgress: (cb: (evt: any) => void) => subscribe('export:progress', cb),
+  onConversionProgress: (cb: (evt: any) => void) => subscribe('conversion:progress', cb),
 
   // Settings
   getSettings: () => ipcRenderer.invoke('settings:get'),

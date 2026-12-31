@@ -1,10 +1,9 @@
 import sharp from 'sharp';
-import { writeFileSync, readFileSync } from 'fs';
 import type { NormalizedSticker } from '@shared/types/sticker';
 import { getThumbnailDir } from '../utils/paths';
 import { join } from 'path';
 
-const THUMBNAIL_SIZE = 256;
+const THUMBNAIL_SIZE = 320;
 
 export async function generateThumbnail(
   sticker: NormalizedSticker,
@@ -21,27 +20,8 @@ export async function generateThumbnail(
       fit: 'inside',
       withoutEnlargement: true,
     })
-    .flatten({ background: { r: 30, g: 30, b: 30 } })
-    .jpeg({ quality: 75 })
-    .toFile(outputPath);
-
-  return outputPath;
-}
-
-export async function generateThumbnailFromFile(
-  filePath: string,
-  stickerId: string,
-): Promise<string> {
-  const outputDir = getThumbnailDir(stickerId);
-  const outputPath = join(outputDir, `${stickerId}.jpg`);
-
-  await sharp(filePath)
-    .resize(THUMBNAIL_SIZE, THUMBNAIL_SIZE, {
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .flatten({ background: { r: 30, g: 30, b: 30 } })
-    .jpeg({ quality: 75 })
+    .flatten({ background: { r: 34, g: 34, b: 38 } })
+    .jpeg({ quality: 82 })
     .toFile(outputPath);
 
   return outputPath;

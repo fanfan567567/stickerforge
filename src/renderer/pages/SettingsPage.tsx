@@ -1,28 +1,157 @@
-import React from 'react';
-import { Typography, Card, Form, Select, Slider, Switch } from 'antd';
+import React, { useEffect, useState } from 'react';
+import { Typography, Card, Select, Slider, Button, Space, Input, Tag, Descriptions, message } from 'antd';
+import { FolderOpenOutlined, ReloadOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { PLATFORM_META, PLATFORM_ORDER, EXPORT_PRESETS, EXPORT_PRESET_ORDER } from '@shared/constants/platforms';
+import { useUiStore } from '../stores/ui-store';
+import { formatBytes, formatLabel } from '../utils/format';
 
 const SettingsPage: React.FC = () => {
+  const { appInfo, settings, updateSettings, init } = useUiStore();
+  const [stats, setStats] = useState<{ total: number; totalSize: number; animated: number; byFormat: Record<string, number> } | null>(null);
+
+  useEffect(() => {
+    window.api.getStickerStats().then(setStats).catch(() => {});
+  }, []);
+
+  const patch = async (partial: Parameters<typeof updateSettings>[0]) => {
+    try {
+      await updateSettings(partial);
+    } catch (err: any) {
+      message.error(err?.message || '保存设置失败');
+    }
+  };
+
+  const pickExportDir = async () => {
+    const dir = await window.api.openFolderDialog(settings?.lastExportDir || appInfo?.exportsPath);
+    if (dir) await patch({ lastExportDir: dir });
+  };
+
+  if (!settings) {
+    return (
+      <div className="page">
+        <div className="page-body">
+          <Card loading bordered={false} />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div>
-      <Typography.Title level={3}>设置</Typography.Title>
-      <Card style={{ marginTop: 16 }}>
-        <Form layout="vertical">
-          <Form.Item label="默认输出格式">
-            <Select defaultValue="png" options={[
-              { value: 'png', label: 'PNG (静态)' },
-              { value: 'gif', label: 'GIF (动画)' },
-              { value: 'webp', label: 'WebP (支持动画)' },
-              { value: 'apng', label: 'APNG (动画PNG)' },
-            ]} />
-          </Form.Item>
-          <Form.Item label="JPEG 质量">
-            <Slider defaultValue={85} min={10} max={100} marks={{ 50: '50', 85: '85', 100: '100' }} />
-          </Form.Item>
-          <Form.Item label="深色模式">
-            <Switch defaultChecked />
-          </Form.Item>
-        </Form>
-      </Card>
+    <div className="page">
+      <div className="page-title-row">
+        <Typography.Title level={3} style={{ margin: 0 }}>设置</Typography.Title>
+        <Button icon={<ReloadOutlined />} onClick={() => init()}>重新读取</Button>
+      </div>
+
+      <div className="page-body settings-scroll">
+        <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Card title="导入与导出">
+            <div className="setting-row">
+              <div>
+                <div className="setting-label">默认导入平台</div>
+                <div className="setting-desc">打开导入窗口时默认选中的来源平台</div>
+              </div>
+              <Select
+                style={{ width: 220 }}
+                value={settings.lastImportPlatform}
+                onChange={v => patch({ lastImportPlatform: v })}
+                options={PLATFORM_ORDER.map(p => ({ value: p, label: PLATFORM_META[p].displayName }))}
+              />
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-label">默认导出方案</div>
+                <div className="setting-desc">导出窗口默认选中的目标平台规格</div>
+              </div>
+              <Select
+                style={{ width: 220 }}
+                value={settings.defaultExportPreset}
+                onChange={v => patch({ defaultExportPreset: v })}
+                options={EXPORT_PRESET_ORDER.map(p => ({ value: p, label: EXPORT_PRESETS[p].displayName }))}
+              />
+            </div>
+
+            <div className="setting-row">
+              <div>
+                <div className="setting-label">默认导出目录</div>
+                <div className="setting-desc">{settings.lastExportDir || appInfo?.exportsPath || '-'}</div>
+              </div>
+              <Button icon={<FolderOpenOutlined />} onClick={pickExportDir}>更改</Button>
+            </div>
+          </Card>
+
+          <Card title="图片质量">
+            <div className="setting-row">
+              <div>
+                <div className="setting-label">WebP 质量：{settings.webpQuality}</div>
+                <div className="setting-desc">数值越高画质越好、体积越大</div>
+              </div>
+              <Slider
+                style={{ width: 260 }}
+                min={30}
+                max={100}
+                value={settings.webpQuality}
+                onChange={v => useUiStore.setState(s => ({ settings: s.settings ? { ...s.settings, webpQuality: v } : s.settings }))}
+                onChangeComplete={v => patch({ webpQuality: v })}
+              />
+            </div>
+            <div className="setting-row">
+              <div>
+                <div className="setting-label">JPEG 质量：{settings.jpegQuality}</div>
+                <div className="setting-desc">用于 JPG 静态表情导出</div>
+              </div>
+              <Slider
+                style={{ width: 260 }}
+                min={30}
+                max={100}
+                value={settings.jpegQuality}
+                onChange={v => useUiStore.setState(s => ({ settings: s.settings ? { ...s.settings, jpegQuality: v } : s.settings }))}
+                onChangeComplete={v => patch({ jpegQuality: v })}
+              />
+            </div>
+          </Card>
+
+          <Card title="本地数据">
+            <Descriptions column={1} size="small">
+              <Descriptions.Item label="数据目录">
+                <Space>
+                  <span className="mono">{appInfo?.dataPath || '-'}</span>
+                  <Button size="small" icon={<FolderOpenOutlined />} onClick={() => appInfo && window.api.openPath(appInfo.dataPath)}>打开</Button>
+                </Space>
+              </Descriptions.Item>
+              <Descriptions.Item label="导出目录">
+                <Space>
+                  <span className="mono">{appInfo?.exportsPath || '-'}</span>
+                  <Button size="small" icon={<FolderOpenOutlined />} onClick={() => appInfo && window.api.openPath(appInfo.exportsPath)}>打开</Button>
+                </Space>
+              </Descriptions.Item>
+              <Descriptions.Item label="表情包统计">
+                {stats ? (
+                  <Space wrap>
+                    <span>共 {stats.total} 个 · 动图 {stats.animated} 个 · 占用 {formatBytes(stats.totalSize)}</span>
+                    {Object.entries(stats.byFormat).map(([f, n]) => (
+                      <Tag key={f}>{formatLabel(f)} × {String(n)}</Tag>
+                    ))}
+                  </Space>
+                ) : '-'}
+              </Descriptions.Item>
+            </Descriptions>
+          </Card>
+
+          <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
+            <Descriptions column={1} size="small">
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.1.0'}</Descriptions.Item>
+              <Descriptions.Item label="功能">
+                表情包导入 / 分类 / 标签 / 格式转换 / 微信·QQ·Telegram·Discord 规格导出
+              </Descriptions.Item>
+              <Descriptions.Item label="支持格式">GIF · PNG · APNG · WebP · JPG · BMP · TIFF · AVIF</Descriptions.Item>
+              <Descriptions.Item label="数据存储">所有表情包和数据库仅保存在本机，不联网、不上传</Descriptions.Item>
+              <Descriptions.Item label="快捷键">F12 打开调试面板；导入页可直接把图片或文件夹拖进窗口</Descriptions.Item>
+            </Descriptions>
+          </Card>
+        </Space>
+      </div>
     </div>
   );
 };

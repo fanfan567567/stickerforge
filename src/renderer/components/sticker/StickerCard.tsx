@@ -1,91 +1,78 @@
 import React, { useState } from 'react';
-import { Card, Tag, Typography, Checkbox } from 'antd';
-import { PlayCircleOutlined, FileImageOutlined } from '@ant-design/icons';
+import { Checkbox, Tooltip } from 'antd';
+import { PlayCircleFilled } from '@ant-design/icons';
 import type { Sticker } from '@shared/types/sticker';
-import { FORMAT_META } from '@shared/constants/formats';
+import { formatBytes, formatLabel, thumbUrl } from '../../utils/format';
 
 interface Props {
   sticker: Sticker;
   selected: boolean;
-  onSelect: (id: string, multi: boolean) => void;
-  onClick: (id: string) => void;
+  onToggleSelect: (id: string) => void;
+  onOpen: (id: string) => void;
+  listMode?: boolean;
 }
 
-const StickerCard: React.FC<Props> = ({ sticker, selected, onSelect, onClick }) => {
+const StickerCard: React.FC<Props> = ({ sticker, selected, onToggleSelect, onOpen, listMode }) => {
   const [imgError, setImgError] = useState(false);
 
-  const handleCheckbox = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onSelect(sticker.id, true);
-  };
-
-  const formatLabel = FORMAT_META[sticker.format]?.extension?.toUpperCase() || sticker.format.toUpperCase();
+  if (listMode) {
+    return (
+      <div className={`sticker-row${selected ? ' is-selected' : ''}`} onClick={() => onOpen(sticker.id)}>
+        <Checkbox
+          checked={selected}
+          onClick={e => e.stopPropagation()}
+          onChange={() => onToggleSelect(sticker.id)}
+        />
+        <div className="sticker-row__thumb">
+          {imgError ? <span className="sticker-card__fallback">?</span> : (
+            <img src={thumbUrl(sticker.id)} alt={sticker.name} onError={() => setImgError(true)} loading="lazy" />
+          )}
+        </div>
+        <div className="sticker-row__name" title={sticker.name}>{sticker.name}</div>
+        <div className="sticker-row__meta">{formatLabel(sticker.format)}</div>
+        <div className="sticker-row__meta">
+          {sticker.width}×{sticker.height}
+        </div>
+        <div className="sticker-row__meta">{sticker.isAnimated ? `${sticker.frameCount} 帧` : '静态'}</div>
+        <div className="sticker-row__meta">{formatBytes(sticker.fileSize)}</div>
+      </div>
+    );
+  }
 
   return (
     <div
-      style={{
-        position: 'relative',
-        borderRadius: 8,
-        overflow: 'hidden',
-        background: '#1f1f1f',
-        border: selected ? '2px solid #1677ff' : '2px solid transparent',
-        cursor: 'pointer',
-        transition: 'all 0.15s',
-      }}
-      onClick={() => onClick(sticker.id)}
+      className={`sticker-card${selected ? ' is-selected' : ''}`}
+      onClick={() => onOpen(sticker.id)}
     >
-      {/* Thumbnail */}
-      <div style={{ width: '100%', aspectRatio: '1', overflow: 'hidden', background: '#141414', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="sticker-card__thumb">
         {imgError ? (
-          <FileImageOutlined style={{ fontSize: 40, color: '#444' }} />
+          <span className="sticker-card__fallback">无法预览</span>
         ) : (
           <img
-            src={`sticker://thumbnails/${sticker.id.slice(0, 2)}/${sticker.id}.jpg`}
+            src={thumbUrl(sticker.id)}
             alt={sticker.name}
-            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
             onError={() => setImgError(true)}
             loading="lazy"
+            draggable={false}
           />
         )}
+        <div className="sticker-card__check" onClick={e => e.stopPropagation()}>
+          <Checkbox checked={selected} onChange={() => onToggleSelect(sticker.id)} />
+        </div>
         {sticker.isAnimated && (
-          <div style={{ position: 'absolute', top: 4, right: 4, background: 'rgba(0,0,0,0.7)', borderRadius: 4, padding: '2px 6px' }}>
-            <PlayCircleOutlined style={{ fontSize: 12, color: '#fff' }} />
+          <div className="sticker-card__anim" title={`动图 · ${sticker.frameCount} 帧`}>
+            <PlayCircleFilled />
           </div>
         )}
       </div>
-
-      {/* Info bar */}
-      <div style={{ padding: '4px 8px 8px' }}>
-        <Typography.Text
-          ellipsis
-          style={{ fontSize: 12, color: '#ccc', display: 'block', marginBottom: 4 }}
-        >
-          {sticker.name}
-        </Typography.Text>
-        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-          <Tag color="default" style={{ fontSize: 10, lineHeight: '16px', margin: 0 }}>
-            {formatLabel}
-          </Tag>
-          {sticker.width > 0 && (
-            <Typography.Text style={{ fontSize: 10, color: '#666' }}>
-              {sticker.width}x{sticker.height}
-            </Typography.Text>
-          )}
+      <div className="sticker-card__info">
+        <Tooltip title={sticker.name} mouseEnterDelay={0.6}>
+          <div className="sticker-card__name">{sticker.name}</div>
+        </Tooltip>
+        <div className="sticker-card__meta">
+          <span className="sticker-card__tag">{formatLabel(sticker.format)}</span>
+          <span>{formatBytes(sticker.fileSize)}</span>
         </div>
-      </div>
-
-      {/* Selection checkbox */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 4,
-          left: 4,
-          opacity: selected ? 1 : 0,
-          transition: 'opacity 0.15s',
-        }}
-        onClick={handleCheckbox}
-      >
-        <Checkbox checked={selected} />
       </div>
     </div>
   );

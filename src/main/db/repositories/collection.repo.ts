@@ -83,6 +83,7 @@ export class CollectionRepository {
     if (data.description !== undefined) { sets.push('description = ?'); params.push(data.description); }
     if (data.iconStickerId !== undefined) { sets.push('icon_sticker_id = ?'); params.push(data.iconStickerId); }
     if (data.sortOrder !== undefined) { sets.push('sort_order = ?'); params.push(data.sortOrder); }
+    if (data.parentId !== undefined) { sets.push('parent_id = ?'); params.push(data.parentId); }
     if (sets.length === 0) return this.findById(id);
 
     sets.push("updated_at = datetime('now')");
@@ -91,10 +92,45 @@ export class CollectionRepository {
     return this.findById(id);
   }
 
+  /** Collects a collection and all of its descendants. */
+  private collectDescendants(id: string, acc: string[]): void {
+    const stmt = this.db.prepare('SELECT id FROM collections WHERE parent_id = ?');
+    stmt.bind([id]);
+    while (stmt.step()) {
+      const childId = stmt.getAsObject().id as string;
+      if (!acc.includes(childId)) {
+        acc.push(childId);
+        this.collectDescendants(childId, acc);
+      }
+    }
+    stmt.free();
+  }
+
   delete(id: string): void {
-    this.db.run('DELETE FROM sticker_collections WHERE collection_id = ?', [id]);
-    this.db.run('UPDATE collections SET parent_id = NULL WHERE parent_id = ?', [id]);
-    this.db.run('DELETE FROM collections WHERE id = ?', [id]);
+    const ids = [id];
+    this.collectDescendants(id, ids);
+    for (const cid of ids) {
+      this.db.run('DELETE FROM sticker_collections WHERE collection_id = ?', [cid]);
+      this.db.run('DELETE FROM collections WHERE id = ?', [cid]);
+    }
+  }
+
+  getStickerCollectionIds(stickerId: string): string[] {
+    const stmt = this.db.prepare('SELECT collection_id FROM sticker_collections WHERE sticker_id = ?');
+    stmt.bind([stickerId]);
+    const ids: string[] = [];
+    while (stmt.step()) ids.push(stmt.getAsObject().collection_id as string);
+    stmt.free();
+    return ids;
+  }
+
+  getStickerIds(collectionId: string): string[] {
+    const stmt = this.db.prepare('SELECT sticker_id FROM sticker_collections WHERE collection_id = ?');
+    stmt.bind([collectionId]);
+    const ids: string[] = [];
+    while (stmt.step()) ids.push(stmt.getAsObject().sticker_id as string);
+    stmt.free();
+    return ids;
   }
 
   addStickers(stickerIds: string[], collectionId: string): void {

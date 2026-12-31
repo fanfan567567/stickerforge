@@ -1,30 +1,26 @@
 import sharp from 'sharp';
-import { readFileSync } from 'fs';
+import { createRequire } from 'module';
 import type { FrameBuffer, ImageFormat, NormalizedSticker } from '@shared/types/sticker';
 import { hashBuffer } from '../utils/hash';
 import { detectFormat } from './format-detector';
 
-export async function decodeStatic(buffer: Buffer): Promise<NormalizedSticker> {
-  const metadata = await sharp(buffer).metadata();
-  const { data, info } = await sharp(buffer)
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true });
+const nodeRequire = createRequire(__filename);
 
-  const format = detectFormat(buffer) || 'png';
+const MAX_FRAMES = 1500;
+const DEFAULT_DELAY_MS = 100;
 
-  const frame: FrameBuffer = {
-    data,
-    width: info.width,
-    height: info.height,
-    delayMs: 0,
-  };
-
+function finalize(
+  frames: FrameBuffer[],
+  loopCount: number,
+  format: ImageFormat,
+  buffer: Buffer,
+): NormalizedSticker {
+  const durationMs = frames.reduce((sum, f) => sum + (f.delayMs || 0), 0);
   return {
-    frames: [frame],
-    durationMs: 0,
-    isAnimated: false,
-    loopCount: 0,
+    frames,
+    durationMs,
+    isAnimated: frames.length > 1,
+    loopCount,
     metadata: {
       originalFormat: format,
       originalPlatform: null,
@@ -33,108 +29,106 @@ export async function decodeStatic(buffer: Buffer): Promise<NormalizedSticker> {
   };
 }
 
-export async function decodeStaticFromFile(filePath: string): Promise<NormalizedSticker> {
-  const buffer = readFileSync(filePath);
-  return decodeStatic(buffer);
+export async function decodeStatic(buffer: Buffer): Promise<NormalizedSticker> {
+  const format = detectFormat(buffer) || 'png';
+  const { data, info } = await sharp(buffer)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const frame: FrameBuffer = {
+    data,
+    width: info.width,
+    height: info.height,
+    delayMs: 0,
+  };
+  return finalize([frame], 0, format === 'apng' ? 'apng' : format, buffer);
 }
 
-export async function decodeGif(buffer: Buffer): Promise<NormalizedSticker> {
-  const omggif = await import('omggif');
-  const reader = new omggif.GifReader(new Uint8Array(buffer));
-  const frameCount = reader.numFrames();
+export function decodeGif(buffer: Buffer): NormalizedSticker {
+  const omggif = nodeRequire('omggif') as any;
+  const reader = new omggif.GifReader(buffer);
+  const width: number = reader.width;
+  const height: number = reader.height;
+  const total = Math.min(reader.numFrames(), MAX_FRAMES);
   const frames: FrameBuffer[] = [];
 
-  // Read first frame to get canvas dimensions
-  const firstFrameInfo = reader.frameInfo(0);
-
-  for (let i = 0; i < frameCount; i++) {
-    const frameInfo = reader.frameInfo(i);
-    const pixels = new Uint8Array(firstFrameInfo.width * firstFrameInfo.height * 4);
-
+  for (let i = 0; i < total; i++) {
+    const info = reader.frameInfo(i);
+    const pixels = new Uint8Array(width * height * 4);
     reader.decodeAndBlitFrameRGBA(i, pixels);
-
     frames.push({
-      data: Buffer.from(pixels),
-      width: firstFrameInfo.width,
-      height: firstFrameInfo.height,
-      delayMs: frameInfo.delay ? frameInfo.delay * 10 : 100,
+      data: Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength),
+      width,
+      height,
+      delayMs: info.delay ? info.delay * 10 : DEFAULT_DELAY_MS,
     });
   }
 
-  return {
-    frames,
-    durationMs: frames.reduce((sum, f) => sum + f.delayMs, 0),
-    isAnimated: frameCount > 1,
-    loopCount: reader.loopCount() || 0,
-    metadata: {
-      originalFormat: 'gif',
-      originalPlatform: null,
-      fileHash: hashBuffer(buffer),
-    },
-  };
-}
-
-export async function decodeGifFromFile(filePath: string): Promise<NormalizedSticker> {
-  const buffer = readFileSync(filePath);
-  return decodeGif(buffer);
+  if (frames.length === 0) {
+    throw new Error('GIF 文件不包含任何帧');
+  }
+  const loop = typeof reader.loopCount() === 'number' ? reader.loopCount() : 0;
+  return finalize(frames, loop, 'gif', buffer);
 }
 
 export async function decodeAnimatedWebp(buffer: Buffer): Promise<NormalizedSticker> {
-  const metadata = await sharp(buffer).metadata();
-  const isAnimated = (metadata.pages || 1) > 1;
+  const meta = await sharp(buffer, { animated: true }).metadata();
+  const pages = meta.pages || 1;
 
-  if (!isAnimated) {
-    return decodeStatic(buffer);
+  if (pages <= 1) {
+    const { data, info } = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    return finalize(
+      [{ data, width: info.width, height: info.height, delayMs: 0 }],
+      0,
+      'webp',
+      buffer,
+    );
   }
 
-  const pageCount = metadata.pages || 1;
+  const frameTotal = Math.min(pages, MAX_FRAMES);
+  const delays: number[] = Array.isArray(meta.delay) ? meta.delay : [];
   const frames: FrameBuffer[] = [];
-  const delays = metadata.delay || [];
 
-  for (let i = 0; i < pageCount; i++) {
-    const { data, info } = await sharp(buffer, { page: i })
+  for (let i = 0; i < frameTotal; i++) {
+    const { data, info } = await sharp(buffer, { page: i, pages: 1, animated: true })
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
-
     frames.push({
       data,
       width: info.width,
       height: info.height,
-      delayMs: delays[i] || 100,
+      delayMs: delays[i] || DEFAULT_DELAY_MS,
     });
   }
 
-  return {
-    frames,
-    durationMs: frames.reduce((sum, f) => sum + f.delayMs, 0),
-    isAnimated: true,
-    loopCount: metadata.loop || 0,
-    metadata: {
-      originalFormat: 'webp',
-      originalPlatform: null,
-      fileHash: hashBuffer(buffer),
-    },
-  };
+  return finalize(frames, typeof meta.loop === 'number' ? meta.loop : 0, 'webp', buffer);
 }
 
 export async function decodeAuto(buffer: Buffer): Promise<NormalizedSticker> {
   const format = detectFormat(buffer);
+  if (!format) {
+    throw new Error('无法识别的图片格式');
+  }
+  if (format === 'webm' || format === 'tgs') {
+    throw new Error(`暂不支持解析 ${format.toUpperCase()} 格式`);
+  }
 
   switch (format) {
     case 'gif':
       return decodeGif(buffer);
     case 'webp':
       return decodeAnimatedWebp(buffer);
-    case 'png':
-    case 'apng':
-      return decodeStatic(buffer);
     default:
+      // png / apng / jpg / bmp / tiff / avif → first frame via sharp
       return decodeStatic(buffer);
   }
 }
 
 export async function decodeAutoFromFile(filePath: string): Promise<NormalizedSticker> {
-  const buffer = readFileSync(filePath);
-  return decodeAuto(buffer);
+  const { readFileSync } = await import('fs');
+  return decodeAuto(readFileSync(filePath));
 }
+
+export type { NormalizedSticker };

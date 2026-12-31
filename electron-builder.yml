@@ -1,6 +1,6 @@
 appId: com.stickerforge.app
 productName: StickerForge
-copyright: Copyright © 2025
+copyright: Copyright © 2026 fanfan567567
 
 directories:
   output: release
@@ -8,35 +8,41 @@ directories:
 
 files:
   - dist/**/*
-  - node_modules/**/*
   - package.json
+
+asar: true
+asarUnpack:
+  - node_modules/sharp/**/*
+  - node_modules/@img/**/*
+  - node_modules/sql.js/dist/sql-wasm.wasm
+
+npmRebuild: false
+compression: maximum
 
 win:
   target:
     - target: nsis
       arch:
         - x64
+    - target: portable
+      arch:
+        - x64
   icon: resources/icon.ico
-
-mac:
-  target:
-    - target: dmg
-      arch:
-        - x64
-        - arm64
-  icon: resources/icon.icns
-  category: public.app-category.utilities
-
-linux:
-  target:
-    - target: AppImage
-      arch:
-        - x64
-  icon: resources/icon.png
-  category: Utility
 
 nsis:
   oneClick: false
+  perMachine: false
   allowToChangeInstallationDirectory: true
-  installerIcon: resources/icon.ico
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: StickerForge 表情包工坊
   uninstallerIcon: resources/icon.ico
+  installerIcon: resources/icon.ico
+  installerLanguages:
+    - zh_CN
+  language: 2052
+  deleteAppDataOnUninstall: false
+  artifactName: StickerForge-${version}-Setup.${ext}
+
+portable:
+  artifactName: StickerForge-${version}-Portable.${ext}

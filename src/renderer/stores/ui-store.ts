@@ -1,41 +1,42 @@
 import { create } from 'zustand';
+import type { AppSettings } from '@shared/types/settings';
+import type { AppInfo } from '@shared/types/ipc';
 
 interface UiState {
-  sidebarCollapsed: boolean;
   viewMode: 'grid' | 'list';
-  detailPanelOpen: boolean;
-  detailStickerId: string | null;
-  importDialogOpen: boolean;
-  exportDialogOpen: boolean;
-  importProgress: { current: number; total: number } | null;
-  conversionProgress: { jobId: string; progress: number } | null;
+  appInfo: AppInfo | null;
+  settings: AppSettings | null;
 
-  toggleSidebar: () => void;
+  init: () => Promise<void>;
   setViewMode: (mode: 'grid' | 'list') => void;
-  openDetailPanel: (stickerId: string) => void;
-  closeDetailPanel: () => void;
-  setImportDialogOpen: (open: boolean) => void;
-  setExportDialogOpen: (open: boolean) => void;
-  setImportProgress: (p: { current: number; total: number } | null) => void;
-  setConversionProgress: (p: { jobId: string; progress: number } | null) => void;
+  updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
 }
 
-export const useUiStore = create<UiState>((set) => ({
-  sidebarCollapsed: false,
+export const useUiStore = create<UiState>((set, get) => ({
   viewMode: 'grid',
-  detailPanelOpen: false,
-  detailStickerId: null,
-  importDialogOpen: false,
-  exportDialogOpen: false,
-  importProgress: null,
-  conversionProgress: null,
+  appInfo: null,
+  settings: null,
 
-  toggleSidebar: () => set(s => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+  init: async () => {
+    try {
+      const [appInfo, settings] = await Promise.all([
+        window.api.getAppInfo(),
+        window.api.getSettings(),
+      ]);
+      set({ appInfo, settings });
+    } catch (err) {
+      console.error('init failed', err);
+    }
+  },
+
   setViewMode: (mode) => set({ viewMode: mode }),
-  openDetailPanel: (stickerId) => set({ detailPanelOpen: true, detailStickerId: stickerId }),
-  closeDetailPanel: () => set({ detailPanelOpen: false, detailStickerId: null }),
-  setImportDialogOpen: (open) => set({ importDialogOpen: open }),
-  setExportDialogOpen: (open) => set({ exportDialogOpen: open }),
-  setImportProgress: (p) => set({ importProgress: p }),
-  setConversionProgress: (p) => set({ conversionProgress: p }),
+
+  updateSettings: async (partial) => {
+    const next = await window.api.updateSettings(partial);
+    set({ settings: next });
+  },
 }));
+
+export function useSettings(): AppSettings | null {
+  return useUiStore(s => s.settings);
+}

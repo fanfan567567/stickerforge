@@ -1,12 +1,19 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import AppShell from './components/layout/AppShell';
 import BrowsePage from './pages/BrowsePage';
 import ConverterPage from './pages/ConverterPage';
 import CollectionsPage from './pages/CollectionsPage';
 import SettingsPage from './pages/SettingsPage';
+import { useUiStore } from './stores/ui-store';
 
 const App: React.FC = () => {
+  const init = useUiStore(s => s.init);
+
+  useEffect(() => {
+    void init();
+  }, [init]);
+
   return (
     <AppShell>
       <Routes>

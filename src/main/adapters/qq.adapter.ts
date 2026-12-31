@@ -1,111 +1,64 @@
+import { existsSync, readdirSync } from 'fs';
 import { join, basename } from 'path';
-import { existsSync, readFileSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { BasePlatformAdapter } from './base.adapter';
-import type { PlatformImportResult, PlatformExportRequest, ImportedSticker } from '@shared/types/platform';
+import type { PlatformImportResult } from '@shared/types/platform';
 import type { ImageFormat, PlatformType } from '@shared/types/sticker';
-import { detectFormat } from '../processing/format-detector';
 
 export class QQAdapter extends BasePlatformAdapter {
   readonly platform: PlatformType = 'qq';
   readonly displayName = 'QQ';
   readonly supportedImportFormats: ImageFormat[] = ['gif', 'png', 'jpg', 'jpeg'];
-  readonly supportedExportFormats: ImageFormat[] = ['gif', 'png'];
 
-  getDefaultQQPaths(): string[] {
+  static findDefaultPaths(): string[] {
+    if (process.platform !== 'win32') return [];
     const home = homedir();
-    const paths: string[] = [];
-
-    if (process.platform === 'win32') {
-      // Common QQ data locations
-      const qqBases = [
-        join(home, 'Documents', 'Tencent Files'),
-        join(home, 'AppData', 'Roaming', 'Tencent', 'QQ'),
-        join(home, 'AppData', 'Roaming', 'QQ'),
-      ];
-      for (const base of qqBases) {
-        if (existsSync(base)) {
-          const { readdirSync } = require('fs');
-          try {
-            const entries = readdirSync(base);
-            for (const entry of entries) {
-              const imageDir = join(base, entry, 'Image');
-              const customFaceDir = join(base, entry, 'CustomFace');
-              if (existsSync(imageDir)) paths.push(imageDir);
-              if (existsSync(customFaceDir)) paths.push(customFaceDir);
-            }
-          } catch {}
-        }
-      }
-    }
-
-    return paths;
-  }
-
-  async import(sourcePath: string): Promise<PlatformImportResult> {
-    const stickers: ImportedSticker[] = [];
-    const extras: ImportedSticker[] = [];
-
-    let actualPath = sourcePath;
-    if (!sourcePath || !existsSync(sourcePath)) {
-      const qqPaths = this.getDefaultQQPaths();
-      if (qqPaths.length > 0) {
-        actualPath = qqPaths[0];
-      } else {
-        return { stickers: [], extras: [], platformMetadata: { error: 'No QQ sticker directory found' } };
-      }
-    }
-
-    const stat = statSync(actualPath);
-    if (!stat.isDirectory()) {
-      return { stickers: [], extras: [], platformMetadata: { error: 'Not a valid directory' } };
-    }
-
-    // QQ stores images often without extensions
-    const files = this.scanDirectory(actualPath, []);
-    for (const filePath of files) {
+    const bases = [
+      join(home, 'Documents', 'Tencent Files'),
+      join(home, 'Documents', 'Tencent Files', 'All Users'),
+      join(home, 'AppData', 'Roaming', 'Tencent', 'QQ'),
+    ];
+    const found: string[] = [];
+    for (const base of bases) {
+      if (!existsSync(base)) continue;
       try {
-        const buffer = readFileSync(filePath);
-        const format = detectFormat(buffer);
-
-        if (format && ['gif', 'png', 'jpg', 'jpeg'].includes(format)) {
-          stickers.push({
-            buffer,
-            filename: basename(filePath),
-            format,
-            metadata: { sourcePath: filePath },
-          });
-        } else {
-          extras.push({
-            buffer,
-            filename: basename(filePath),
-            format: format || 'png',
-            metadata: { sourcePath: filePath },
-          });
+        for (const entry of readdirSync(base, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          // New QQ (NT) stores custom faces under nt_qq/nt_data/Emoji/...; old QQ uses <uin>/CustomFace
+          for (const sub of ['CustomFace', join('Image', 'CustomFace'), join('nt_qq', 'nt_data', 'Emoji', 'personal_emoji'), join('nt_qq', 'nt_data', 'Emoji')]) {
+            const p = join(base, entry.name, sub);
+            if (existsSync(p)) found.push(p);
+          }
         }
-      } catch {
-        // skip
-      }
+      } catch { /* ignore */ }
     }
-
-    return {
-      stickers,
-      extras,
-      platformMetadata: { sourceDir: actualPath },
-    };
+    return [...new Set(found)];
   }
 
-  async export(req: PlatformExportRequest): Promise<string[]> {
-    const results: string[] = [];
-    for (const stickerId of req.stickerIds) {
-      results.push(join(req.outputDir, `qq_${stickerId}.gif`));
+  private expandSources(sourcePath: string): string[] {
+    const name = basename(sourcePath).toLowerCase();
+    if (name === 'tencent files' || name === 'qq') {
+      const found: string[] = [];
+      try {
+        for (const entry of readdirSync(sourcePath, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          for (const sub of ['CustomFace', join('Image', 'CustomFace')]) {
+            const p = join(sourcePath, entry.name, sub);
+            if (existsSync(p)) found.push(p);
+          }
+        }
+      } catch { /* ignore */ }
+      if (found.length > 0) return found;
     }
-    return results;
+    return this.normalizeSources(sourcePath);
   }
 
-  override canHandle(sourcePath: string): boolean {
-    if (!existsSync(sourcePath)) return false;
-    const basenameLower = basename(sourcePath).toLowerCase();
-    return basenameLower.includes('qq') || basenameLower.includes('tencent');
+  async scan(sourcePath: string): Promise<PlatformImportResult> {
+    return this.scanPaths(this.expandSources(sourcePath), this.supportedImportFormats);
+  }
+
+  canHandle(sourcePath: string): boolean {
+    const lower = basename(sourcePath).toLowerCase();
+    return lower.includes('qq') || lower.includes('tencent') || lower.includes('customface');
   }
 }

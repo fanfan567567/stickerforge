@@ -9,9 +9,9 @@ export class StickerRepository {
     const stmt = this.db.prepare('SELECT * FROM stickers WHERE id = ?');
     stmt.bind([id]);
     if (stmt.step()) {
-      const row = stmt.getAsObject();
+      const row = this.mapRow(stmt.getAsObject() as Record<string, unknown>);
       stmt.free();
-      return this.mapRow(row as Record<string, unknown>);
+      return row;
     }
     stmt.free();
     return null;
@@ -38,10 +38,12 @@ export class StickerRepository {
     const total = countStmt.getAsObject().cnt as number;
     countStmt.free();
 
+    const limit = Math.max(1, Math.min(1000, opts.limit || 100));
+    const offset = Math.max(0, opts.offset || 0);
     const dataStmt = this.db.prepare(
-      `SELECT * FROM stickers ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`
+      `SELECT * FROM stickers ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
     );
-    dataStmt.bind([...params, opts.limit, opts.offset]);
+    dataStmt.bind([...params, limit, offset]);
     const items: Sticker[] = [];
     while (dataStmt.step()) {
       items.push(this.mapRow(dataStmt.getAsObject() as Record<string, unknown>));
@@ -51,15 +53,15 @@ export class StickerRepository {
     return { items, total };
   }
 
-  search(query: string, opts?: FilterOpts): Sticker[] {
+  search(query: string, opts?: FilterOpts & { limit?: number }): Sticker[] {
     const searchTerm = `%${query}%`;
     const { where, params } = this.buildWhere(opts || {});
-    const searchWhere = where
-      ? `${where} AND (name LIKE ? OR original_name LIKE ? OR metadata_json LIKE ?)`
-      : 'WHERE (name LIKE ? OR original_name LIKE ? OR metadata_json LIKE ?)';
+    const searchClause = '(name LIKE ? OR original_name LIKE ? OR metadata_json LIKE ?)';
+    const fullWhere = where ? `${where} AND ${searchClause}` : `WHERE ${searchClause}`;
+    const limit = Math.max(1, Math.min(1000, opts?.limit || 500));
 
     const stmt = this.db.prepare(
-      `SELECT * FROM stickers ${searchWhere} ORDER BY created_at DESC LIMIT 100`
+      `SELECT * FROM stickers ${fullWhere} ORDER BY created_at DESC, id DESC LIMIT ${limit}`,
     );
     stmt.bind([...params, searchTerm, searchTerm, searchTerm]);
     const results: Sticker[] = [];
@@ -71,51 +73,27 @@ export class StickerRepository {
   }
 
   findByCollection(collectionId: string): Sticker[] {
-    const stmt = this.db.prepare(`
-      SELECT s.* FROM stickers s
-      JOIN sticker_collections sc ON s.id = sc.sticker_id
-      WHERE sc.collection_id = ?
-      ORDER BY sc.sort_order, s.created_at DESC
-    `);
-    stmt.bind([collectionId]);
-    const results: Sticker[] = [];
-    while (stmt.step()) {
-      results.push(this.mapRow(stmt.getAsObject() as Record<string, unknown>));
-    }
-    stmt.free();
-    return results;
+    return this.findAll({ offset: 0, limit: 10000, collectionId }).items;
   }
 
   findByTag(tagId: string): Sticker[] {
-    const stmt = this.db.prepare(`
-      SELECT s.* FROM stickers s
-      JOIN sticker_tags st ON s.id = st.sticker_id
-      WHERE st.tag_id = ?
-      ORDER BY s.created_at DESC
-    `);
-    stmt.bind([tagId]);
-    const results: Sticker[] = [];
-    while (stmt.step()) {
-      results.push(this.mapRow(stmt.getAsObject() as Record<string, unknown>));
-    }
-    stmt.free();
-    return results;
+    return this.findAll({ offset: 0, limit: 10000, tagId }).items;
   }
 
   findByHash(hash: string): Sticker | null {
     const stmt = this.db.prepare('SELECT * FROM stickers WHERE file_hash = ? LIMIT 1');
     stmt.bind([hash]);
     if (stmt.step()) {
-      const row = stmt.getAsObject();
+      const row = this.mapRow(stmt.getAsObject() as Record<string, unknown>);
       stmt.free();
-      return this.mapRow(row as Record<string, unknown>);
+      return row;
     }
     stmt.free();
     return null;
   }
 
-  create(data: CreateStickerDTO): Sticker {
-    const id = uuidv7();
+  create(data: CreateStickerDTO & { id?: string }): Sticker {
+    const id = data.id || uuidv7();
     const now = new Date().toISOString();
     this.db.run(
       `INSERT INTO stickers (id, name, file_path, original_name, format, width, height,
@@ -128,7 +106,7 @@ export class StickerRepository {
         data.durationMs || null, data.fileSize, data.thumbnailPath,
         data.sourcePlatform || null, data.fileHash, data.metadataJson || '{}',
         now, now,
-      ]
+      ],
     );
     return this.findById(id)!;
   }
@@ -169,10 +147,12 @@ export class StickerRepository {
     return result;
   }
 
-  getStats(): { total: number; totalSize: number; byFormat: Record<string, number> } {
-    const totalStmt = this.db.prepare('SELECT COUNT(*) as cnt, SUM(file_size) as size FROM stickers');
+  getStats(): { total: number; totalSize: number; animated: number; byFormat: Record<string, number> } {
+    const totalStmt = this.db.prepare(
+      'SELECT COUNT(*) as cnt, COALESCE(SUM(file_size), 0) as size, COALESCE(SUM(is_animated), 0) as anim FROM stickers',
+    );
     totalStmt.step();
-    const row = totalStmt.getAsObject() as { cnt: number; size: number };
+    const row = totalStmt.getAsObject() as { cnt: number; size: number; anim: number };
     totalStmt.free();
 
     const formatStmt = this.db.prepare('SELECT format, COUNT(*) as cnt FROM stickers GROUP BY format');
@@ -183,18 +163,28 @@ export class StickerRepository {
     }
     formatStmt.free();
 
-    return { total: row.cnt, totalSize: row.size || 0, byFormat };
+    return { total: row.cnt, totalSize: row.size || 0, animated: row.anim || 0, byFormat };
   }
 
   private buildWhere(opts: FilterOpts): { where: string; params: unknown[] } {
     const clauses: string[] = [];
     const params: unknown[] = [];
 
-    if (opts.format) { clauses.push('format = ?'); params.push(opts.format); }
+    if (opts.format === 'jpg') {
+      clauses.push("(format = 'jpg' OR format = 'jpeg')");
+    } else if (opts.format) {
+      clauses.push('format = ?'); params.push(opts.format);
+    }
     if (opts.isAnimated !== undefined) { clauses.push('is_animated = ?'); params.push(opts.isAnimated ? 1 : 0); }
     if (opts.sourcePlatform) { clauses.push('source_platform = ?'); params.push(opts.sourcePlatform); }
-    if (opts.dateFrom) { clauses.push('created_at >= ?'); params.push(opts.dateFrom); }
-    if (opts.dateTo) { clauses.push('created_at <= ?'); params.push(opts.dateTo); }
+    if (opts.collectionId) {
+      clauses.push('id IN (SELECT sticker_id FROM sticker_collections WHERE collection_id = ?)');
+      params.push(opts.collectionId);
+    }
+    if (opts.tagId) {
+      clauses.push('id IN (SELECT sticker_id FROM sticker_tags WHERE tag_id = ?)');
+      params.push(opts.tagId);
+    }
 
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     return { where, params };

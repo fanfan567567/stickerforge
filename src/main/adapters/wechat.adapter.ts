@@ -1,121 +1,74 @@
+import { existsSync, readdirSync } from 'fs';
 import { join, basename } from 'path';
-import { existsSync, readFileSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { BasePlatformAdapter } from './base.adapter';
-import type { PlatformImportResult, PlatformExportRequest, ImportedSticker } from '@shared/types/platform';
+import type { PlatformImportResult } from '@shared/types/platform';
 import type { ImageFormat, PlatformType } from '@shared/types/sticker';
-import { detectFormat } from '../processing/format-detector';
 
 export class WeChatAdapter extends BasePlatformAdapter {
   readonly platform: PlatformType = 'wechat';
   readonly displayName = '微信';
   readonly supportedImportFormats: ImageFormat[] = ['gif', 'png', 'jpg', 'jpeg'];
-  readonly supportedExportFormats: ImageFormat[] = ['gif', 'png'];
 
-  getDefaultWeChatPaths(): string[] {
+  /** Best-effort discovery of local WeChat custom sticker folders. */
+  static findDefaultPaths(): string[] {
     const home = homedir();
-    const paths: string[] = [];
-
-    if (process.platform === 'win32') {
-      // Windows: Scan for WeChat Files directories
-      const wechatBase = join(home, 'Documents', 'WeChat Files');
-      if (existsSync(wechatBase)) {
-        const { readdirSync } = require('fs');
-        try {
-          const entries = readdirSync(wechatBase);
-          for (const entry of entries) {
-            const customEmoticons = join(wechatBase, entry, 'CustomEmoticons');
-            if (existsSync(customEmoticons)) {
-              paths.push(customEmoticons);
-            }
-          }
-        } catch {}
-      }
-    } else if (process.platform === 'darwin') {
-      const macPath = join(home, 'Library', 'Containers', 'com.tencent.xinWeChat', 'Data', 'Library', 'Application Support', 'com.tencent.xinWeChat');
-      if (existsSync(macPath)) {
-        const { readdirSync } = require('fs');
-        try {
-          const entries = readdirSync(macPath);
-          for (const entry of entries) {
-            if (entry.includes('CustomEmoticon') || entry.includes('Sticker')) {
-              paths.push(join(macPath, entry));
-            }
-          }
-        } catch {}
-      }
+    const candidates: string[] = [];
+    const roots = [
+      join(home, 'Documents', 'WeChat Files'),
+      join(home, 'Documents', 'xwechat_files'),
+      join(home, 'Documents', 'WeChat Files', 'All Users'),
+    ];
+    if (process.platform === 'darwin') {
+      roots.push(join(home, 'Library', 'Containers', 'com.tencent.xinWeChat', 'Data'));
     }
-
-    return paths;
-  }
-
-  async import(sourcePath: string): Promise<PlatformImportResult> {
-    const stickers: ImportedSticker[] = [];
-    const extras: ImportedSticker[] = [];
-
-    // Get actual source path - if not specified, try auto-detect
-    let actualPath = sourcePath;
-    if (!sourcePath || !existsSync(sourcePath)) {
-      const wechatPaths = this.getDefaultWeChatPaths();
-      if (wechatPaths.length > 0) {
-        actualPath = wechatPaths[0];
-      } else {
-        return { stickers: [], extras: [], platformMetadata: { error: 'No WeChat sticker directory found' } };
-      }
-    }
-
-    const stat = statSync(actualPath);
-    if (!stat.isDirectory()) {
-      return { stickers: [], extras: [], platformMetadata: { error: 'Not a valid WeChat sticker directory' } };
-    }
-
-    const files = this.scanDirectory(actualPath, []);
-    for (const filePath of files) {
+    for (const root of [join(home, 'Documents', 'WeChat Files'), join(home, 'Documents', 'xwechat_files')]) {
+      if (!existsSync(root)) continue;
       try {
-        const buffer = readFileSync(filePath);
-        const format = detectFormat(buffer);
-
-        if (format && ['gif', 'png', 'jpg', 'jpeg'].includes(format)) {
-          stickers.push({
-            buffer,
-            filename: basename(filePath),
-            format,
-            metadata: {
-              sourcePath: filePath,
-              wechatFilename: basename(filePath),
-            },
-          });
-        } else {
-          extras.push({
-            buffer,
-            filename: basename(filePath),
-            format: format || 'png',
-            metadata: { sourcePath: filePath },
-          });
+        for (const entry of readdirSync(root, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const dir = join(root, entry.name);
+          for (const sub of ['CustomEmoticons', join('FileStorage', 'CustomEmotion')]) {
+            const p = join(dir, sub);
+            if (existsSync(p)) candidates.push(p);
+          }
         }
-      } catch {
-        // skip unreadable
-      }
+      } catch { /* ignore */ }
     }
-
-    return {
-      stickers,
-      extras,
-      platformMetadata: { sourceDir: actualPath, totalFiles: files.length },
-    };
+    if (process.platform === 'darwin') {
+      // macOS stores encrypted emoticons; still offer the directory if present
+      const mac = join(home, 'Library', 'Containers', 'com.tencent.xinWeChat', 'Data', 'Library', 'Application Support', 'com.tencent.xinWeChat');
+      if (existsSync(mac)) candidates.push(mac);
+    }
+    return [...new Set(candidates)];
   }
 
-  async export(req: PlatformExportRequest): Promise<string[]> {
-    const results: string[] = [];
-    for (const stickerId of req.stickerIds) {
-      results.push(join(req.outputDir, `wechat_${stickerId}.gif`));
+  /** Expands a parent WeChat Files directory into its CustomEmoticons folders. */
+  private expandSources(sourcePath: string): string[] {
+    const name = basename(sourcePath).toLowerCase();
+    if (name === 'wechat files' || name === 'xwechat_files') {
+      const found: string[] = [];
+      try {
+        for (const entry of readdirSync(sourcePath, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const custom = join(sourcePath, entry.name, 'CustomEmoticons');
+          if (existsSync(custom)) found.push(custom);
+          const fileStorage = join(sourcePath, entry.name, 'FileStorage', 'CustomEmotion');
+          if (existsSync(fileStorage)) found.push(fileStorage);
+        }
+      } catch { /* ignore */ }
+      if (found.length > 0) return found;
     }
-    return results;
+    return this.normalizeSources(sourcePath);
   }
 
-  override canHandle(sourcePath: string): boolean {
-    if (!existsSync(sourcePath)) return false;
-    const basenameLower = basename(sourcePath).toLowerCase();
-    return basenameLower.endsWith('customemoticons') || basenameLower.includes('wechat');
+  async scan(sourcePath: string): Promise<PlatformImportResult> {
+    const sources = this.expandSources(sourcePath);
+    return this.scanPaths(sources, this.supportedImportFormats);
+  }
+
+  canHandle(sourcePath: string): boolean {
+    const lower = basename(sourcePath).toLowerCase();
+    return lower.includes('wechat') || lower.includes('customemoticons');
   }
 }

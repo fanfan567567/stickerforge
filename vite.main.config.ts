@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: 'dist/main',
     ssr: true,
-    target: 'node18',
+    target: 'node20',
     rollupOptions: {
       input: resolve(__dirname, 'src/main/index.ts'),
       output: {
@@ -20,10 +20,18 @@ export default defineConfig(({ mode }) => ({
         entryFileNames: 'index.js',
         inlineDynamicImports: true,
       },
-      external: ['electron', 'sql.js', 'sharp', 'xxhash-wasm', ...builtinModules, ...builtinModules.map(m => `node:${m}`)],
+      external: [
+        'electron',
+        'sharp',
+        'sql.js',
+        'omggif',
+        'gif-encoder-2',
+        ...builtinModules,
+        ...builtinModules.map(m => `node:${m}`),
+      ],
     },
     minify: false,
-    sourcemap: true,
-    emptyDirOnBuild: true,
+    sourcemap: false,
+    emptyOutDir: true,
   },
 }));

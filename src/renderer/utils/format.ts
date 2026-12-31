@@ -1,0 +1,50 @@
+import type { ImageFormat } from '@shared/types/sticker';
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
+export function formatDuration(ms: number | null | undefined): string {
+  if (!ms || ms <= 0) return '-';
+  if (ms < 1000) return `${ms} ms`;
+  return `${(ms / 1000).toFixed(2)} s`;
+}
+
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return '-';
+  try {
+    const d = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z');
+    if (isNaN(d.getTime())) return iso;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return iso;
+  }
+}
+
+export function formatLabel(format: ImageFormat | string): string {
+  const f = String(format).toLowerCase();
+  if (f === 'jpeg') return 'JPG';
+  return f.toUpperCase();
+}
+
+export const thumbUrl = (id: string) => `sticker://thumb/${id}`;
+export const mediaUrl = (id: string) => `sticker://media/${id}`;
+
+export const FORMAT_FILTER_OPTIONS = [
+  { value: '', label: '全部格式' },
+  { value: 'gif', label: 'GIF' },
+  { value: 'png', label: 'PNG' },
+  { value: 'apng', label: 'APNG' },
+  { value: 'webp', label: 'WebP' },
+  { value: 'jpg', label: 'JPG' },
+];
+
+export const ANIMATED_FILTER_OPTIONS = [
+  { value: '', label: '全部类型' },
+  { value: 'animated', label: '动图' },
+  { value: 'static', label: '静态' },
+];

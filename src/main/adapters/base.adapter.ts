@@ -1,75 +1,74 @@
-import type { IPlatformAdapter, PlatformImportResult, PlatformExportRequest } from '@shared/types/platform';
-import type { PlatformType, ImageFormat } from '@shared/types/sticker';
-import { decodeAutoFromFile } from '../processing/decoder';
-import { encode } from '../processing/encoder';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { statSync, readdirSync } from 'fs';
+import { existsSync, statSync, readdirSync } from 'fs';
 import { join, basename, extname } from 'path';
-import { FORMAT_META } from '@shared/constants/formats';
+import type { IPlatformAdapter, PlatformImportResult, ScannedFile } from '@shared/types/platform';
+import type { PlatformType, ImageFormat } from '@shared/types/sticker';
+import { detectFormatFromFile, SUPPORTED_IMAGE_FORMATS } from '../processing/format-detector';
+
+const IMAGE_EXTENSIONS = new Set([
+  '.gif', '.png', '.apng', '.webp', '.jpg', '.jpeg', '.bmp', '.tif', '.tiff', '.avif', '.webm', '.tgs',
+]);
+const IGNORED_DIRS = new Set(['node_modules', '.git', '$recycle.bin', 'system volume information']);
+const MAX_DEPTH = 6;
+const MAX_FILES = 20000;
 
 export abstract class BasePlatformAdapter implements IPlatformAdapter {
   abstract readonly platform: PlatformType;
   abstract readonly displayName: string;
   abstract readonly supportedImportFormats: ImageFormat[];
-  abstract readonly supportedExportFormats: ImageFormat[];
 
-  abstract import(sourcePath: string, options?: Record<string, unknown>): Promise<PlatformImportResult>;
-  abstract export(req: PlatformExportRequest): Promise<string[]>;
+  abstract scan(sourcePath: string): Promise<PlatformImportResult>;
+  abstract canHandle(sourcePath: string): boolean;
 
-  canHandle(sourcePath: string): boolean {
-    if (!existsSync(sourcePath)) return false;
-    const stat = statSync(sourcePath);
-    if (stat.isDirectory()) {
-      // Some adapters can detect platform-specific directory structures
-      return false;
-    }
-    const ext = extname(sourcePath).toLowerCase();
-    return this.supportedImportFormats.some(f => `.${f}` === ext || FORMAT_META[f]?.extension === ext);
-  }
+  /** Recursively collects image files under the given paths. */
+  protected scanPaths(sourcePaths: string[], formats: ImageFormat[]): PlatformImportResult {
+    const files: ScannedFile[] = [];
+    let skipped = 0;
 
-  async extractMetadata(filePath: string): Promise<Record<string, unknown>> {
-    return { filename: basename(filePath), size: statSync(filePath).size };
-  }
-
-  protected async decodeFile(path: string) {
-    return decodeAutoFromFile(path);
-  }
-
-  protected async saveSticker(
-    sourcePath: string,
-    outputDir: string,
-    targetFormat: ImageFormat,
-    filename: string,
-  ): Promise<string> {
-    const decoded = await decodeAutoFromFile(sourcePath);
-    const buffer = await encode(decoded, targetFormat);
-    const ext = FORMAT_META[targetFormat]?.extension || '.png';
-    const outPath = join(outputDir, `${filename}${ext}`);
-    writeFileSync(outPath, buffer);
-    return outPath;
-  }
-
-  protected scanDirectory(dir: string, extensions: string[]): string[] {
-    const results: string[] = [];
-    const lowerExts = extensions.map(e => e.toLowerCase());
-
-    try {
-      const entries = readdirSync(dir, { withFileTypes: true });
-      for (const entry of entries) {
-        const fullPath = join(dir, entry.name);
-        if (entry.isFile()) {
-          const ext = extname(entry.name).toLowerCase();
-          if (lowerExts.includes(ext) || lowerExts.length === 0) {
-            results.push(fullPath);
-          }
-        } else if (entry.isDirectory()) {
-          results.push(...this.scanDirectory(fullPath, extensions));
-        }
+    const visit = (target: string, depth: number): void => {
+      if (files.length >= MAX_FILES) return;
+      let stat;
+      try {
+        stat = statSync(target);
+      } catch {
+        return;
       }
-    } catch {
-      // Skip inaccessible directories
+
+      if (stat.isFile()) {
+        const format = detectFormatFromFile(target);
+        const ext = extname(target).toLowerCase();
+        if (format && formats.includes(format)) {
+          files.push({ path: target, filename: basename(target), format });
+        } else if (format || IMAGE_EXTENSIONS.has(ext)) {
+          skipped++;
+        }
+        return;
+      }
+
+      if (!stat.isDirectory() || depth > MAX_DEPTH) return;
+      let entries;
+      try {
+        entries = readdirSync(target, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (IGNORED_DIRS.has(entry.name.toLowerCase())) continue;
+        if (entry.name.startsWith('.')) continue;
+        visit(join(target, entry.name), depth + 1);
+      }
+    };
+
+    for (const p of sourcePaths) {
+      if (existsSync(p)) visit(p, 0);
     }
 
-    return results;
+    return { files, skipped, platformMetadata: { sourceCount: sourcePaths.length } };
+  }
+
+  protected normalizeSources(sourcePath: string): string[] {
+    if (sourcePath && existsSync(sourcePath)) return [sourcePath];
+    return [];
   }
 }
+
+export { SUPPORTED_IMAGE_FORMATS };

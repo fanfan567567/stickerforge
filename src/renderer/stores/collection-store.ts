@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Collection, CollectionTreeNode } from '@shared/types/collection';
+import type { Collection, CollectionTreeNode, CreateCollectionDTO, UpdateCollectionDTO } from '@shared/types/collection';
 
 interface CollectionState {
   collections: Collection[];
@@ -8,8 +8,8 @@ interface CollectionState {
 
   fetchCollections: () => Promise<void>;
   fetchTree: () => Promise<void>;
-  createCollection: (data: any) => Promise<void>;
-  updateCollection: (id: string, data: any) => Promise<void>;
+  createCollection: (data: CreateCollectionDTO) => Promise<Collection>;
+  updateCollection: (id: string, data: UpdateCollectionDTO) => Promise<void>;
   deleteCollection: (id: string) => Promise<void>;
   addStickers: (stickerIds: string[], collectionId: string) => Promise<void>;
   removeStickers: (stickerIds: string[], collectionId: string) => Promise<void>;
@@ -21,45 +21,48 @@ export const useCollectionStore = create<CollectionState>((set, get) => ({
   loading: false,
 
   fetchCollections: async () => {
-    set({ loading: true });
     try {
       const collections = await window.api.getCollections();
-      set({ collections, loading: false });
+      set({ collections });
+    } catch { /* ignore */ }
+  },
+
+  fetchTree: async () => {
+    set({ loading: true });
+    try {
+      const [tree, collections] = await Promise.all([
+        window.api.getCollectionTree(),
+        window.api.getCollections(),
+      ]);
+      set({ tree, collections, loading: false });
     } catch {
       set({ loading: false });
     }
   },
 
-  fetchTree: async () => {
-    try {
-      const tree = await window.api.getCollectionTree();
-      set({ tree });
-    } catch {}
+  createCollection: async (data) => {
+    const created = await window.api.createCollection(data);
+    await get().fetchTree();
+    return created;
   },
 
-  createCollection: async (data: any) => {
-    await window.api.createCollection(data);
-    get().fetchTree();
-    get().fetchCollections();
-  },
-
-  updateCollection: async (id: string, data: any) => {
+  updateCollection: async (id, data) => {
     await window.api.updateCollection(id, data);
-    get().fetchTree();
-    get().fetchCollections();
+    await get().fetchTree();
   },
 
-  deleteCollection: async (id: string) => {
+  deleteCollection: async (id) => {
     await window.api.deleteCollection(id);
-    get().fetchTree();
-    get().fetchCollections();
+    await get().fetchTree();
   },
 
-  addStickers: async (stickerIds: string[], collectionId: string) => {
+  addStickers: async (stickerIds, collectionId) => {
     await window.api.addStickersToCollection(stickerIds, collectionId);
+    await get().fetchTree();
   },
 
-  removeStickers: async (stickerIds: string[], collectionId: string) => {
+  removeStickers: async (stickerIds, collectionId) => {
     await window.api.removeStickersFromCollection(stickerIds, collectionId);
+    await get().fetchTree();
   },
 }));
