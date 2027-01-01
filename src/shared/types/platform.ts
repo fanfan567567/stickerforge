@@ -29,7 +29,21 @@ export interface IPlatformAdapter {
 }
 
 /** Export presets — how stickers should be written for a destination platform. */
-export type ExportPreset = 'generic' | 'wechat' | 'qq' | 'telegram' | 'discord';
+export type ExportPreset =
+  | 'generic'
+  | 'wechat'
+  | 'qq'
+  | 'telegram'
+  | 'discord'
+  | 'xiaohongshu'
+  | 'weibo'
+  | 'douyin'
+  | 'bilibili'
+  | 'dingtalk'
+  | 'feishu'
+  | 'whatsapp'
+  | 'line'
+  | 'slack';
 
 export interface ExportPresetMeta {
   id: ExportPreset;
@@ -42,6 +56,8 @@ export interface ExportPresetMeta {
   maxDimension: number;
   /** Max file size in bytes (0 = unlimited) */
   maxBytes: number;
+  /** Stricter size limit for static stickers when the platform differs by animation (e.g. WhatsApp) */
+  maxBytesStatic?: number;
   /** Keep the original bytes untouched */
   copyOriginal?: boolean;
 }

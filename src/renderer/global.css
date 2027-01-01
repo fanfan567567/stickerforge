@@ -382,6 +382,15 @@ body {
 .platform-option__icon.is-qq { color: #4f9dff; }
 .platform-option__icon.is-telegram { color: #38bdf8; }
 .platform-option__icon.is-discord { color: #9d8cff; }
+.platform-option__icon.is-xiaohongshu { color: #ff4d6d; }
+.platform-option__icon.is-weibo { color: #ff8200; }
+.platform-option__icon.is-douyin { color: #25f4ee; }
+.platform-option__icon.is-bilibili { color: #fb7299; }
+.platform-option__icon.is-dingtalk { color: #3296fa; }
+.platform-option__icon.is-feishu { color: #3370ff; }
+.platform-option__icon.is-whatsapp { color: #25d366; }
+.platform-option__icon.is-line { color: #06c755; }
+.platform-option__icon.is-slack { color: #e01e5a; }
 
 .detect-filter-row {
   display: flex;
@@ -727,8 +736,8 @@ body {
 }
 
 .export-presets {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 8px;
 }

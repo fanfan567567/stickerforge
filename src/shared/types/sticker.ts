@@ -94,4 +94,18 @@ export interface PaginatedResult<T> {
   total: number;
 }
 
-export type PlatformType = 'wechat' | 'telegram' | 'qq' | 'discord' | 'generic';
+export type PlatformType =
+  | 'wechat'
+  | 'telegram'
+  | 'qq'
+  | 'discord'
+  | 'generic'
+  | 'xiaohongshu'
+  | 'weibo'
+  | 'douyin'
+  | 'bilibili'
+  | 'dingtalk'
+  | 'feishu'
+  | 'whatsapp'
+  | 'line'
+  | 'slack';

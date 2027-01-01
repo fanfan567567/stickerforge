@@ -87,5 +87,14 @@ describe('sticker folder auto detection', () => {
     expect(guessPlatformFromPath('D:/packs/Telegram Desktop/stickers')).toBe('telegram');
     expect(guessPlatformFromPath('D:/packs/Discord Stickers')).toBe('discord');
     expect(guessPlatformFromPath('D:/我的表情包')).toBe('generic');
+    expect(guessPlatformFromPath('D:/素材/小红书表情包')).toBe('xiaohongshu');
+    expect(guessPlatformFromPath('D:/素材/微博斗图')).toBe('weibo');
+    expect(guessPlatformFromPath('D:/素材/抖音表情')).toBe('douyin');
+    expect(guessPlatformFromPath('D:/素材/哔哩哔哩表情包')).toBe('bilibili');
+    expect(guessPlatformFromPath('D:/素材/钉钉表情')).toBe('dingtalk');
+    expect(guessPlatformFromPath('D:/素材/飞书表情')).toBe('feishu');
+    expect(guessPlatformFromPath('D:/packs/WhatsApp Stickers')).toBe('whatsapp');
+    expect(guessPlatformFromPath('D:/packs/LINE Stickers')).toBe('line');
+    expect(guessPlatformFromPath('D:/packs/Slack Emoji')).toBe('slack');
   });
 });

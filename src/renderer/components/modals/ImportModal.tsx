@@ -12,6 +12,15 @@ import {
   GlobalOutlined,
   ReloadOutlined,
   LoadingOutlined,
+  BookOutlined,
+  WeiboOutlined,
+  VideoCameraOutlined,
+  PlayCircleOutlined,
+  DingtalkOutlined,
+  RocketOutlined,
+  WhatsAppOutlined,
+  MessageOutlined,
+  SlackOutlined,
 } from '@ant-design/icons';
 import { PLATFORM_META, PLATFORM_ORDER } from '@shared/constants/platforms';
 import type { PlatformType } from '@shared/types/sticker';
@@ -34,6 +43,15 @@ const PLATFORM_ICONS: Record<PlatformType, React.ReactNode> = {
   qq: <QqOutlined />,
   telegram: <SendOutlined />,
   discord: <GlobalOutlined />,
+  xiaohongshu: <BookOutlined />,
+  weibo: <WeiboOutlined />,
+  douyin: <VideoCameraOutlined />,
+  bilibili: <PlayCircleOutlined />,
+  dingtalk: <DingtalkOutlined />,
+  feishu: <RocketOutlined />,
+  whatsapp: <WhatsAppOutlined />,
+  line: <MessageOutlined />,
+  slack: <SlackOutlined />,
 };
 
 const PLATFORM_COLORS: Record<PlatformType, string> = {
@@ -42,6 +60,15 @@ const PLATFORM_COLORS: Record<PlatformType, string> = {
   qq: 'blue',
   telegram: 'geekblue',
   discord: 'purple',
+  xiaohongshu: 'magenta',
+  weibo: 'orange',
+  douyin: 'volcano',
+  bilibili: 'cyan',
+  dingtalk: 'blue',
+  feishu: 'geekblue',
+  whatsapp: 'green',
+  line: 'lime',
+  slack: 'purple',
 };
 
 const emptySummary = (): ImportSummary => ({

@@ -11,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import type { Sticker } from '@shared/types/sticker';
 import type { Tag as TagType } from '@shared/types/tag';
+import { PLATFORM_META } from '@shared/constants/platforms';
 import { useStickerStore } from '../../stores/sticker-store';
 import { useCollectionStore } from '../../stores/collection-store';
 import { formatBytes, formatDateTime, formatDuration, formatLabel, mediaUrl } from '../../utils/format';
@@ -245,7 +246,7 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
               <Descriptions.Item label="帧数">{sticker.frameCount}</Descriptions.Item>
               <Descriptions.Item label="时长">{formatDuration(sticker.durationMs)}</Descriptions.Item>
               <Descriptions.Item label="大小">{formatBytes(sticker.fileSize)}</Descriptions.Item>
-              <Descriptions.Item label="来源">{sticker.sourcePlatform || '本地'}</Descriptions.Item>
+              <Descriptions.Item label="来源">{sticker.sourcePlatform ? (PLATFORM_META[sticker.sourcePlatform]?.displayName || sticker.sourcePlatform) : '本地'}</Descriptions.Item>
               <Descriptions.Item label="使用次数">{sticker.usageCount || 0} 次</Descriptions.Item>
               <Descriptions.Item label="最近使用">{formatDateTime(sticker.lastUsedAt)}</Descriptions.Item>
               <Descriptions.Item label="导入时间" span={2}>{formatDateTime(sticker.createdAt)}</Descriptions.Item>

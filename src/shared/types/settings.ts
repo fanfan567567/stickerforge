@@ -1,11 +1,12 @@
-import type { ImageFormat } from './sticker';
+import type { ImageFormat, PlatformType } from './sticker';
+import type { ExportPreset } from './platform';
 
 export interface AppSettings {
   theme: 'dark' | 'light';
-  defaultExportPreset: 'generic' | 'wechat' | 'qq' | 'telegram' | 'discord';
+  defaultExportPreset: ExportPreset;
   jpegQuality: number;
   webpQuality: number;
-  lastImportPlatform: 'generic' | 'wechat' | 'qq' | 'telegram' | 'discord';
+  lastImportPlatform: PlatformType;
   lastExportDir: string;
   /** Internal: whether legacy auto-saved export dirs have been cleared (v1.2.1+) */
   exportDirMigrated?: boolean;

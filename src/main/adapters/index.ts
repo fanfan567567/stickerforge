@@ -4,8 +4,14 @@ import { WeChatAdapter } from './wechat.adapter';
 import { TelegramAdapter } from './telegram.adapter';
 import { QQAdapter } from './qq.adapter';
 import { DiscordAdapter } from './discord.adapter';
+import { SimpleFolderAdapter } from './simple-folder.adapter';
+import { PLATFORM_META } from '@shared/constants/platforms';
 import type { PlatformType } from '@shared/types/sticker';
 import type { LocalSourceInfo } from '@shared/types/platform';
+
+const SIMPLE_FOLDER_PLATFORMS: PlatformType[] = [
+  'xiaohongshu', 'weibo', 'douyin', 'bilibili', 'dingtalk', 'feishu', 'whatsapp', 'line', 'slack',
+];
 
 let registered = false;
 
@@ -17,6 +23,10 @@ export function registerAdapters(): void {
   adapterRegistry.register(new TelegramAdapter());
   adapterRegistry.register(new QQAdapter());
   adapterRegistry.register(new DiscordAdapter());
+  for (const platform of SIMPLE_FOLDER_PLATFORMS) {
+    const meta = PLATFORM_META[platform];
+    adapterRegistry.register(new SimpleFolderAdapter(platform, meta.displayName, meta.keywords));
+  }
 }
 
 /** Returns found local directories that most likely contain stickers for the platform. */

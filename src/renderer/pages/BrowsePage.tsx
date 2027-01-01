@@ -218,7 +218,7 @@ const BrowsePage: React.FC = () => {
             value={filter.sourcePlatform || ''}
             options={PLATFORM_FILTER_OPTIONS}
             onChange={v => setFilter({ sourcePlatform: (v || undefined) as any })}
-            style={{ width: 124 }}
+            style={{ width: 140 }}
             title="按平台筛选表情包"
           />
           <AntSelect

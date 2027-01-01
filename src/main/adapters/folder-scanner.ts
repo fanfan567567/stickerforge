@@ -37,6 +37,15 @@ export function guessPlatformFromPath(dir: string): PlatformType {
   if (/(^|\/)discord[^/]*(\/|$)/.test(lower)) return 'discord';
   if (lower.includes('xwechat_files') || lower.includes('wechat files') || lower.includes('customemoticons') || lower.includes('customemotion') || lower.includes('emoticon')) return 'wechat';
   if (lower.includes('personal_emoji') || lower.includes('customface') || lower.includes('nt_qq') || lower.includes('tencent files')) return 'qq';
+  if (/小红书|xiaohongshu|rednote/.test(lower)) return 'xiaohongshu';
+  if (/微博|weibo/.test(lower)) return 'weibo';
+  if (/抖音|douyin|tiktok/.test(lower)) return 'douyin';
+  if (/哔哩哔哩|b站|bilibili/.test(lower)) return 'bilibili';
+  if (/钉钉|dingtalk/.test(lower)) return 'dingtalk';
+  if (/飞书|feishu|lark/.test(lower)) return 'feishu';
+  if (/whatsapp/.test(lower)) return 'whatsapp';
+  if (/(^|[^a-z])line([^a-z]|$)|line表情|line贴纸|line ?stickers?|line_sticker/.test(lower)) return 'line';
+  if (/(^|[^a-z])slack([^a-z]|$)/.test(lower)) return 'slack';
   return 'generic';
 }
 
@@ -228,7 +237,7 @@ export function detectStickerFolders(opts: DetectFoldersOptions = {}): DetectedS
       count = countImagesRecursive(dir, 0, { n: 0 });
       recognised = count > 0;
       if (count > 0) reason = `文件夹名包含「${name}」，检测到 ${count} 张表情图片`;
-    } else if (!isScanRootLike && ((guessed === 'telegram' || guessed === 'discord') && directImages >= 1 || directAnimated >= 3)) {
+    } else if (!isScanRootLike && ((guessed !== 'generic' && directImages >= 1) || directAnimated >= 3)) {
       count = directImages;
       recognised = true;
       reason = `检测到 ${count} 张图片（其中 ${directAnimated} 个动态图），可能是表情包文件夹`;
@@ -273,7 +282,7 @@ export function detectStickerFolders(opts: DetectFoldersOptions = {}): DetectedS
             platform,
             displayName: PLATFORM_META[platform].displayName,
             count,
-            source: platform === 'generic' ? 'scan' : platform,
+            source: platform === 'wechat' ? 'wechat' : platform === 'qq' ? 'qq' : platform === 'telegram' ? 'telegram' : platform === 'discord' ? 'discord' : 'scan',
             reason: `文件夹名包含「${e.name}」，检测到 ${count} 张表情图片`,
           });
         }

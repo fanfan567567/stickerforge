@@ -166,6 +166,7 @@ export class ExportService {
     const animated = sticker.isAnimated && !isTelegram;
     const targetFormat: ImageFormat = animated ? preset.animatedFormat : preset.staticFormat;
     const ext = outputExtension(targetFormat);
+    const maxBytes = !animated && preset.maxBytesStatic ? preset.maxBytesStatic : preset.maxBytes;
 
     const source = await decodeAutoFromFile(sticker.filePath);
     let maxDim: number | undefined = preset.maxDimension || undefined;
@@ -177,11 +178,11 @@ export class ExportService {
       preserveAnimation: animated,
     });
 
-    // 3) Enforce max file size (Telegram / Discord: 512KB)
-    if (preset.maxBytes > 0 && buffer.length > preset.maxBytes) {
+    // 3) Enforce max file size (Telegram / Discord / WhatsApp / chat emoji limits)
+    if (maxBytes > 0 && buffer.length > maxBytes) {
       const lossy = targetFormat === 'webp' || targetFormat === 'gif' || targetFormat === 'jpg';
       let attempts = 0;
-      while (buffer.length > preset.maxBytes && attempts < 10) {
+      while (buffer.length > maxBytes && attempts < 10) {
         attempts++;
         if (lossy && (quality ?? 85) > 35) {
           quality = Math.max(35, (quality ?? 85) - 15);
@@ -237,14 +238,14 @@ export class ExportService {
     const filename = this.uniqueName(baseName, ext, usedNames, outputDir);
     const outputPath = join(outputDir, filename);
     writeFileSync(outputPath, buffer);
-    const overLimit = preset.maxBytes > 0 && buffer.length > preset.maxBytes;
+    const overLimit = maxBytes > 0 && buffer.length > maxBytes;
     return {
       stickerId: sticker.id,
       name: sticker.name,
       ok: true,
       outputPath,
       message: overLimit
-        ? `已导出，但文件 ${(buffer.length / 1024).toFixed(0)}KB 仍超过平台 ${(preset.maxBytes / 1024).toFixed(0)}KB 限制`
+        ? `已导出，但文件 ${(buffer.length / 1024).toFixed(0)}KB 仍超过平台 ${(maxBytes / 1024).toFixed(0)}KB 限制`
         : undefined,
     };
   }

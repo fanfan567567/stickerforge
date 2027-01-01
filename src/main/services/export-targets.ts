@@ -107,11 +107,29 @@ export function resolveExportTargets(): Record<ExportPreset, ExportTargetInfo> {
     note: 'Discord 没有可直接写入的本机贴纸文件夹（贴纸保存在云端），已导出为 320px PNG/APNG 到系统「下载」文件夹，可手动上传到 Discord。',
   };
 
+  const cloudTarget = (preset: ExportPreset, label: string, formatNote: string): ExportTargetInfo => ({
+    preset,
+    path: join(home, 'Downloads', 'StickerForge', label),
+    isPlatformFolder: false,
+    detected: false,
+    mode: 'plain',
+    note: `该平台不提供可直接写入的本地表情文件夹，已按 ${formatNote} 导出到系统「下载」\\StickerForge\\${label}，可在 ${label} 内手动添加 / 上传表情。`,
+  });
+
   return {
     generic: genericTarget,
     wechat: wechatTarget,
     qq: qqTarget,
+    xiaohongshu: cloudTarget('xiaohongshu', '小红书', '512px GIF / PNG（≤2MB）'),
+    weibo: cloudTarget('weibo', '微博', '240px GIF / PNG（≤1MB）'),
+    douyin: cloudTarget('douyin', '抖音', '360px GIF / PNG（≤1MB）'),
+    bilibili: cloudTarget('bilibili', '哔哩哔哩', '360px GIF / PNG（≤1MB）'),
+    dingtalk: cloudTarget('dingtalk', '钉钉', '240px GIF / PNG（≤512KB）'),
+    feishu: cloudTarget('feishu', '飞书', '240px GIF / PNG（≤512KB）'),
     telegram: telegramTarget,
+    whatsapp: cloudTarget('whatsapp', 'WhatsApp', '512px WebP（静态 ≤100KB / 动态 ≤500KB）'),
+    line: cloudTarget('line', 'LINE', '320px PNG / APNG（≤1MB）'),
+    slack: cloudTarget('slack', 'Slack', '128px PNG / GIF（≤128KB）'),
     discord: discordTarget,
   };
 }

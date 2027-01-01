@@ -161,6 +161,39 @@ describe('services end-to-end', () => {
       expect(['png', 'apng']).toContain(fmt);
       expect(statSync(item.outputPath!).size).toBeLessThanOrEqual(512 * 1024);
     }
+
+    // Popular platforms added in v1.5.0
+    const xhsDir = join(outDir, 'xiaohongshu');
+    const xhs = await exportService.export({ stickerIds: importedIds, outputDir: xhsDir, preset: 'xiaohongshu' });
+    expect(xhs.exported).toBe(4);
+    for (const item of xhs.items) {
+      expect(['gif', 'png']).toContain(detectFormatFromFile(item.outputPath!));
+      expect(statSync(item.outputPath!).size).toBeLessThanOrEqual(2 * 1024 * 1024);
+    }
+
+    const waDir = join(outDir, 'whatsapp');
+    const wa = await exportService.export({ stickerIds: importedIds, outputDir: waDir, preset: 'whatsapp' });
+    expect(wa.exported).toBe(4);
+    for (const item of wa.items) {
+      expect(detectFormatFromFile(item.outputPath!)).toBe('webp');
+      expect(statSync(item.outputPath!).size).toBeLessThanOrEqual(500 * 1024);
+    }
+
+    const lineDir = join(outDir, 'line');
+    const line = await exportService.export({ stickerIds: importedIds, outputDir: lineDir, preset: 'line' });
+    expect(line.exported).toBe(4);
+    for (const item of line.items) {
+      expect(['png', 'apng']).toContain(detectFormatFromFile(item.outputPath!));
+      expect(statSync(item.outputPath!).size).toBeLessThanOrEqual(1024 * 1024);
+    }
+
+    const slackDir = join(outDir, 'slack');
+    const slack = await exportService.export({ stickerIds: importedIds, outputDir: slackDir, preset: 'slack' });
+    expect(slack.exported).toBe(4);
+    for (const item of slack.items) {
+      expect(['png', 'gif']).toContain(detectFormatFromFile(item.outputPath!));
+      expect(statSync(item.outputPath!).size).toBeLessThanOrEqual(128 * 1024);
+    }
   });
 
   it('exports into real QQ personal_emoji and WeChat 4.x Persist/Thumb folders', async () => {
