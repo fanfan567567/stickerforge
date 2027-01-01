@@ -34,7 +34,7 @@ export function resolveExportTargets(): Record<ExportPreset, ExportTargetInfo> {
       isPlatformFolder: true,
       detected: true,
       mode: 'wechat4',
-      note: '本机微信 4.x 的真实收藏表情原文件目录（business\\emoticon\\Persist）。导出会按微信加密格式同时写入 Persist 原图和 Thumb 缩略图，不会写入软件自建文件夹。若微信表情面板没有立即出现，请重启微信；仍不显示时，可在表情详情里点「发送到微信」粘贴到聊天框后右键「添加到表情」。',
+      note: '本机微信 4.x 的真实收藏表情原文件目录（business\\emoticon\\Persist）。导出会按微信加密格式同时写入 Persist 原图和 Thumb 缩略图，不会写入软件自建文件夹。',
     };
   } else if (wxOld) {
     wechatTarget = {
