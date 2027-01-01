@@ -1,4 +1,4 @@
-import type { PlatformType, ImageFormat } from './sticker';
+import type { PlatformType, ImageFormat, Sticker } from './sticker';
 
 export interface ImportProgressEvent {
   current: number;
@@ -57,6 +57,21 @@ export interface AppInfo {
   platform: string;
   dataPath: string;
   exportsPath: string;
+}
+
+/** Source image data for the sticker creator (canvas-safe data URL). */
+export interface StickerImageData {
+  ok: boolean;
+  dataUrl?: string;
+  name?: string;
+  isAnimated?: boolean;
+  error?: string;
+}
+
+export interface CreateStickerResult {
+  ok: boolean;
+  sticker?: Sticker;
+  error?: string;
 }
 
 export type { PlatformType };

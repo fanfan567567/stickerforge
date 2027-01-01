@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Menu, Typography } from 'antd';
 import {
   AppstoreOutlined,
+  SmileOutlined,
   SwapOutlined,
   FolderOutlined,
   SettingOutlined,
@@ -20,6 +21,7 @@ const Sidebar: React.FC = () => {
   }, []);
 
   const selectedKey = () => {
+    if (location.pathname.startsWith('/create')) return '/create';
     if (location.pathname.startsWith('/convert')) return '/convert';
     if (location.pathname.startsWith('/collections')) return '/collections';
     if (location.pathname.startsWith('/settings')) return '/settings';
@@ -28,6 +30,7 @@ const Sidebar: React.FC = () => {
 
   const items: any[] = [
     { key: '/', icon: <AppstoreOutlined />, label: '表情包库' },
+    { key: '/create', icon: <SmileOutlined />, label: '制作表情' },
     { key: '/convert', icon: <SwapOutlined />, label: '格式转换' },
     { key: '/collections', icon: <FolderOutlined />, label: '合集管理' },
   ];

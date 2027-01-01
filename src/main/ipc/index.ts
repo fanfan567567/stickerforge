@@ -12,15 +12,16 @@ import { ensureDirs, PATHS } from '../utils/paths';
 import { sanitizeExportDir } from '../utils/export-dir';
 import { copyStickerFileToChatClipboard } from '../utils/chat-clipboard';
 import { pasteIntoChat } from '../utils/chat-input';
-import { existsSync, readFileSync, copyFileSync, mkdirSync, rmSync } from 'fs';
-import { join } from 'path';
+import { existsSync, readFileSync, copyFileSync, mkdirSync, rmSync, writeFileSync, unlinkSync } from 'fs';
+import { join, extname } from 'path';
 import { pathToFileURL } from 'url';
 import { execFile } from 'child_process';
+import { v7 as uuidv7 } from 'uuid';
 import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
 import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult, BatchImportStageResult } from '@shared/types/platform';
-import type { ConvertRequest } from '@shared/types/ipc';
+import type { ConvertRequest, StickerImageData, CreateStickerResult } from '@shared/types/ipc';
 import type { Database } from 'sql.js';
 
 let stickerService: StickerService;
@@ -514,6 +515,54 @@ export async function initIpc(): Promise<void> {
       skipped,
       copiedToClipboard,
     };
+  });
+
+  // --- Sticker creator (制作表情) ---
+  ipcMain.handle('creation:source-data', (_e, stickerId: string): StickerImageData => {
+    const s = stickerService.getStickerById(stickerId);
+    if (!s || !existsSync(s.filePath)) return { ok: false, error: '表情包文件不存在' };
+    try {
+      const buf = readFileSync(s.filePath);
+      const ext = extname(s.filePath).toLowerCase();
+      const mime = ext === '.gif' ? 'image/gif'
+        : ext === '.webp' ? 'image/webp'
+        : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+        : ext === '.bmp' ? 'image/bmp'
+        : ext === '.avif' ? 'image/avif'
+        : 'image/png';
+      return { ok: true, dataUrl: `data:${mime};base64,${buf.toString('base64')}`, name: s.name, isAnimated: s.isAnimated };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || '读取图片失败' };
+    }
+  });
+
+  ipcMain.handle('creation:save', async (_e, dataUrl: string, rawName: string): Promise<CreateStickerResult> => {
+    if (typeof dataUrl !== 'string') return { ok: false, error: '没有可保存的图片' };
+    const m = dataUrl.match(/^data:image\/png;base64,(.+)$/);
+    if (!m) return { ok: false, error: '只支持保存 PNG 表情' };
+    let buf: Buffer;
+    try { buf = Buffer.from(m[1], 'base64'); } catch { return { ok: false, error: '图片数据无效' }; }
+    if (buf.length < 80) return { ok: false, error: '图片数据为空' };
+    if (buf.length > 20 * 1024 * 1024) return { ok: false, error: '图片过大（超过 20MB）' };
+    const safeName = String(rawName || '自制表情')
+      .replace(/[\\/:*?"<>|\r\n\t]/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 40) || '自制表情';
+    const tmpDir = join(app.getPath('temp'), 'StickerForge-created');
+    const tmpFile = join(tmpDir, `${safeName}.png`);
+    try {
+      mkdirSync(tmpDir, { recursive: true });
+      writeFileSync(tmpFile, buf);
+      const id = uuidv7();
+      const sticker = await stickerService.importSticker(tmpFile, id, 'generic', { createdBy: 'stickerforge-creator' });
+      saveDb();
+      return { ok: true, sticker };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || '保存到表情库失败' };
+    } finally {
+      try { if (existsSync(tmpFile)) unlinkSync(tmpFile); } catch { /* ignore */ }
+    }
   });
 
   ipcMain.handle('stickers:collections', (_e, stickerId: string) => {

@@ -3,13 +3,15 @@ import type { Collection, CreateCollectionDTO, UpdateCollectionDTO, CollectionTr
 import type { Tag, CreateTagDTO } from '@shared/types/tag';
 import type { AppSettings } from '@shared/types/settings';
 import type { ExportRequest, ExportSummary, LocalSourceInfo, SendToPlatformResult, BatchSendResult, BatchSendProgressEvent, BatchImportStageResult, DetectedStickerFolder, ExportTargetInfo, ExportPreset } from '@shared/types/platform';
-import type { ImportProgressEvent, ImportSummary, ExportProgressEvent, ConvertRequest, ConvertResultItem, AppInfo } from '@shared/types/ipc';
+import type { ImportProgressEvent, ImportSummary, ExportProgressEvent, ConvertRequest, ConvertResultItem, AppInfo, StickerImageData, CreateStickerResult } from '@shared/types/ipc';
 
 interface StickerForgeAPI {
   getAppInfo: () => Promise<AppInfo>;
   openPath: (target: string) => Promise<void>;
   showItem: (target: string) => Promise<void>;
   copyText: (text: string) => Promise<boolean>;
+  getStickerImageData: (stickerId: string) => Promise<StickerImageData>;
+  saveCreatedSticker: (dataUrl: string, name: string) => Promise<CreateStickerResult>;
 
   windowMinimize: () => Promise<void>;
   windowToggleMaximize: () => Promise<boolean>;

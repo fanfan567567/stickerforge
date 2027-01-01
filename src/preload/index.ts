@@ -12,6 +12,8 @@ const api = {
   openPath: (target: string) => ipcRenderer.invoke('app:open-path', target),
   showItem: (target: string) => ipcRenderer.invoke('app:show-item', target),
   copyText: (text: string) => ipcRenderer.invoke('app:copy-text', text),
+  getStickerImageData: (stickerId: string) => ipcRenderer.invoke('creation:source-data', stickerId),
+  saveCreatedSticker: (dataUrl: string, name: string) => ipcRenderer.invoke('creation:save', dataUrl, name),
 
   // Window
   windowMinimize: () => ipcRenderer.invoke('window:minimize'),
