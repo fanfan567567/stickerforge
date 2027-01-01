@@ -10,6 +10,12 @@
 
 ![表情详情](docs/screenshot-detail.jpg)
 
+## v1.2.2 修复：表情库 / 设置页无法滚动
+
+- 根因：Ant Design 的 `<App>` 外层 `div.ant-app` 没有高度，`.app-shell { height: 100% }` 失效并撑到全部内容高度（100 个表情约 4290px），再被 `#root { overflow: hidden }` 裁掉，导致滚轮、滚动条、无限加载全部失效。
+- 修复：为 `#root > .ant-app` 补齐 `height: 100%` 弹性高度链，`.app-shell` 增加 `min-height: 0 / overflow: hidden`，`.app-content` 增加 `min-height: 0`，`.page-body` 改为 `overflow-y: auto`（设置、合集、格式转换页同样可滚动）。
+- 实测：1320×880 窗口中表情列表可视高度约 790px、内容高度 4000px+，鼠标滚轮可正常滚动并触发滚动到底自动加载更多（100 → 200 …）。
+
 ## v1.2.1 修复：导出文件夹不明确 / 导不出
 
 - **导出默认目录固定到软件自己的导出文件夹**：`%APPDATA%\stickerforge\stickerforge\exports\`，并按目标平台自动创建子文件夹：`通用原图`、`微信QQ表情`、`Telegram贴纸`、`Discord贴纸`；文件夹不存在时导出前自动创建。
@@ -84,8 +90,8 @@
 
 在 [Releases](../../releases) 下载：
 
-- `StickerForge-1.2.1-Setup.exe`：Windows 安装版（可选安装目录，创建桌面和开始菜单快捷方式）。
-- `StickerForge-1.2.1-Portable.exe`：免安装便携版，双击即用。
+- `StickerForge-1.2.2-Setup.exe`：Windows 安装版（可选安装目录，创建桌面和开始菜单快捷方式）。
+- `StickerForge-1.2.2-Portable.exe`：免安装便携版，双击即用。
 
 系统要求：Windows 10/11 x64。
 

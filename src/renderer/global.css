@@ -32,10 +32,23 @@ body {
 }
 
 /* ---------- Shell ---------- */
+/* Ant Design <App> wraps the whole UI in a div.ant-app; without an explicit height the shell
+   expands to the full content height and gets clipped by #root (overflow: hidden), which
+   breaks scrolling inside the sticker grid and settings page. */
+#root > .ant-app {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
 .app-shell {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
   background: #141418;
 }
 
@@ -149,6 +162,7 @@ body {
 .app-content {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
   padding: 16px;
   background: #141418;
@@ -204,7 +218,8 @@ body {
 .page-body {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
 }
