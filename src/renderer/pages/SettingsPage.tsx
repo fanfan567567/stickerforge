@@ -155,7 +155,7 @@ const SettingsPage: React.FC = () => {
 
           <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
             <Descriptions column={1} size="small">
-              <Descriptions.Item label="版本">v{appInfo?.version || '1.7.0'}</Descriptions.Item>
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.7.1'}</Descriptions.Item>
               <Descriptions.Item label="功能">
                 表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 格式转换 / 批量直发微信·QQ / 批量添加到 QQ 收藏表情
               </Descriptions.Item>

@@ -5,12 +5,13 @@ import { TelegramAdapter } from './telegram.adapter';
 import { QQAdapter } from './qq.adapter';
 import { DiscordAdapter } from './discord.adapter';
 import { SimpleFolderAdapter } from './simple-folder.adapter';
+import { DouyinAdapter } from './douyin.adapter';
 import { PLATFORM_META } from '@shared/constants/platforms';
 import type { PlatformType } from '@shared/types/sticker';
 import type { LocalSourceInfo } from '@shared/types/platform';
 
 const SIMPLE_FOLDER_PLATFORMS: PlatformType[] = [
-  'xiaohongshu', 'weibo', 'douyin', 'bilibili', 'dingtalk', 'feishu', 'whatsapp', 'line', 'slack',
+  'xiaohongshu', 'weibo', 'bilibili', 'dingtalk', 'feishu', 'whatsapp', 'line', 'slack',
 ];
 
 let registered = false;
@@ -23,6 +24,7 @@ export function registerAdapters(): void {
   adapterRegistry.register(new TelegramAdapter());
   adapterRegistry.register(new QQAdapter());
   adapterRegistry.register(new DiscordAdapter());
+  adapterRegistry.register(new DouyinAdapter());
   for (const platform of SIMPLE_FOLDER_PLATFORMS) {
     const meta = PLATFORM_META[platform];
     adapterRegistry.register(new SimpleFolderAdapter(platform, meta.displayName, meta.keywords));
@@ -35,6 +37,7 @@ export function findDefaultPaths(platform: PlatformType): string[] {
   switch (platform) {
     case 'wechat': return WeChatAdapter.findDefaultPaths();
     case 'qq': return QQAdapter.findDefaultPaths();
+    case 'douyin': return DouyinAdapter.findDefaultPaths();
     default: return [];
   }
 }

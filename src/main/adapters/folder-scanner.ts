@@ -4,6 +4,7 @@ import { basename, join, resolve } from 'path';
 import { homedir } from 'os';
 import { WeChatAdapter } from './wechat.adapter';
 import { QQAdapter } from './qq.adapter';
+import { DouyinAdapter } from './douyin.adapter';
 import { PLATFORM_META } from '@shared/constants/platforms';
 import type { DetectedStickerFolder } from '@shared/types/platform';
 import type { PlatformType } from '@shared/types/sticker';
@@ -153,6 +154,20 @@ export function detectStickerFolders(opts: DetectFoldersOptions = {}): DetectedS
         count,
         source: 'qq',
         reason: 'QQ 收藏表情原文件目录（personal_emoji\\Ori）',
+        known: true,
+      });
+    }
+    // Douyin PC has no user-visible favorites folder; extract cached emoji images from its client cache.
+    for (const p of DouyinAdapter.findDefaultPaths()) {
+      knownPaths.push(p);
+      const count = DouyinAdapter.countStickers(p);
+      pushResult({
+        path: p,
+        platform: 'douyin',
+        displayName: PLATFORM_META.douyin.displayName,
+        count,
+        source: 'scan',
+        reason: '抖音客户端缓存里已加载的表情/贴纸（已自动提取；没打开过的收藏需先在抖音私信表情面板翻一遍）',
         known: true,
       });
     }
