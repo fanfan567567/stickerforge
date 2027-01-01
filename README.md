@@ -193,6 +193,36 @@
   - `vitest` 单元/集成测试 14 项（格式识别、GIF/WebP/APNG 编解码往返、缩放、导入管线、服务层端到端），`npm run typecheck` 主进程与渲染进程零错误。
   - 应用图标（`resources/icon.png`）由 `scripts/make-icon.cjs` 生成；electron-builder 打包 Windows 安装版 + 免安装便携版。
 
+## 手机版（Android）
+
+手机版是独立的安卓 App（包名 `com.fanfan567567.stickerforge`，版本 `1.0.0`），安装包见 [Releases](../../releases) 的 `StickerForge-Mobile-1.0.0.apk`（约 3.2 MB，支持 Android 5.1+，需要允许“安装未知来源应用”）。
+
+**功能**
+
+- **表情库**：从手机相册 / 文件选择器批量导入图片，按使用次数或最近导入排序，支持搜索。
+- **制作表情**：图片配字（顶部 / 底部文字、自动换行、字号、字体、颜色、描边、正方形裁剪、黑白高对比）、纯文字表情（白底 / 黑底 / 黄底 / 粉底 / 蓝底 / 透明底模板）、热门文案一键填入，保存为 PNG 到本机表情库。
+- **发送到微信 / QQ**：点开任意表情，调用安卓系统分享面板发送图片（动态 GIF / WebP 保留原格式和动画），并自动累计使用次数。
+- **本地存储**：表情与使用次数保存在手机本机 IndexedDB，不联网、不上传。
+
+**手机版与电脑版的区别（重要）**
+
+- 安卓系统沙盒限制：第三方 App 无法读取或写入微信 / QQ 内的收藏表情，因此手机版**不能**自动查找微信 / QQ 本地表情文件夹、也**不能**一键批量收藏到 QQ / 微信。手机版通过系统分享面板把表情发到微信 / QQ，需要选好友或收藏发送。
+- 手机版无法读取电脑版表情库；如需同步，请用文件传输把图片传到手机后导入。
+- 自动查找本机微信 / QQ 表情、批量发送到电脑版微信 / QQ、QQ 实验性自动收藏等功能仍只在 Windows 电脑版提供。
+
+**从源码构建**
+
+```bash
+cd mobile
+npm install
+npm run build
+npx cap sync android
+cd android
+./gradlew assembleRelease    # 需 JDK 17 + Android SDK 34
+```
+
+签名配置放在 `mobile/android/keystore.properties`（已加入 `.gitignore`，不提交到仓库）。调试可用 `./gradlew assembleDebug`。
+
 ## 安装使用
 
 在 [Releases](../../releases) 下载：
