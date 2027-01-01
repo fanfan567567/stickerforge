@@ -64,6 +64,8 @@ const api = {
   getExportTargets: () => ipcRenderer.invoke('platform:export-targets'),
   sendStickerToPlatform: (stickerId: string, platform: 'wechat' | 'qq') =>
     ipcRenderer.invoke('platform:send', stickerId, platform),
+  sendStickersBatch: (stickerIds: string[], platform: 'wechat' | 'qq', autoSend = true) =>
+    ipcRenderer.invoke('platform:send-batch', stickerIds, platform, autoSend),
 
   // Dialogs / filesystem bridge
   openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),
@@ -82,6 +84,7 @@ const api = {
   onImportProgress: (cb: (evt: any) => void) => subscribe('import:progress', cb),
   onExportProgress: (cb: (evt: any) => void) => subscribe('export:progress', cb),
   onConversionProgress: (cb: (evt: any) => void) => subscribe('conversion:progress', cb),
+  onBatchSendProgress: (cb: (evt: any) => void) => subscribe('platform:send-progress', cb),
 
   // Settings
   getSettings: () => ipcRenderer.invoke('settings:get'),

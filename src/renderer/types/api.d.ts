@@ -2,7 +2,7 @@ import type { Sticker, PlatformType, ImageFormat, FilterOpts, PaginatedResult } 
 import type { Collection, CreateCollectionDTO, UpdateCollectionDTO, CollectionTreeNode } from '@shared/types/collection';
 import type { Tag, CreateTagDTO } from '@shared/types/tag';
 import type { AppSettings } from '@shared/types/settings';
-import type { ExportRequest, ExportSummary, LocalSourceInfo, SendToPlatformResult, DetectedStickerFolder, ExportTargetInfo, ExportPreset } from '@shared/types/platform';
+import type { ExportRequest, ExportSummary, LocalSourceInfo, SendToPlatformResult, BatchSendResult, BatchSendProgressEvent, DetectedStickerFolder, ExportTargetInfo, ExportPreset } from '@shared/types/platform';
 import type { ImportProgressEvent, ImportSummary, ExportProgressEvent, ConvertRequest, ConvertResultItem, AppInfo } from '@shared/types/ipc';
 
 interface StickerForgeAPI {
@@ -52,6 +52,7 @@ interface StickerForgeAPI {
   detectStickerFolders: (platform?: PlatformType) => Promise<DetectedStickerFolder[]>;
   getExportTargets: () => Promise<Partial<Record<ExportPreset, ExportTargetInfo>>>;
   sendStickerToPlatform: (stickerId: string, platform: 'wechat' | 'qq') => Promise<SendToPlatformResult>;
+  sendStickersBatch: (stickerIds: string[], platform: 'wechat' | 'qq', autoSend?: boolean) => Promise<BatchSendResult>;
 
   openFileDialog: () => Promise<string[] | null>;
   openFolderDialog: (defaultPath?: string) => Promise<string | null>;
@@ -61,6 +62,7 @@ interface StickerForgeAPI {
   onImportProgress: (cb: (evt: ImportProgressEvent) => void) => () => void;
   onExportProgress: (cb: (evt: ExportProgressEvent) => void) => () => void;
   onConversionProgress: (cb: (evt: any) => void) => () => void;
+  onBatchSendProgress: (cb: (evt: BatchSendProgressEvent) => void) => () => void;
 
   getSettings: () => Promise<AppSettings>;
   updateSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>;

@@ -15,6 +15,7 @@ import { PLATFORM_META } from '@shared/constants/platforms';
 import { useStickerStore } from '../../stores/sticker-store';
 import { useCollectionStore } from '../../stores/collection-store';
 import { formatBytes, formatDateTime, formatDuration, formatLabel, mediaUrl } from '../../utils/format';
+import BatchSendModal from '../modals/BatchSendModal';
 
 interface Props {
   stickerId: string | null;
@@ -28,7 +29,7 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
   const [tagNames, setTagNames] = useState<string[]>([]);
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
   const [savingName, setSavingName] = useState(false);
-  const [sendingTo, setSendingTo] = useState<'wechat' | 'qq' | null>(null);
+  const [batchPlatform, setBatchPlatform] = useState<'wechat' | 'qq' | null>(null);
 
   const { deleteStickers, updateLocalSticker } = useStickerStore();
   const { collections, fetchTree, addStickers, removeStickers } = useCollectionStore();
@@ -133,25 +134,11 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
     }
   };
 
-  const handleSendTo = async (target: 'wechat' | 'qq') => {
+  const handleSendDone = async () => {
     if (!sticker) return;
-    setSendingTo(target);
-    try {
-      const res = await window.api.sendStickerToPlatform(sticker.id, target);
-      if (res.ok) {
-        if (res.focused) message.success(res.note || '已复制并切换窗口，按 Ctrl+V 粘贴发送');
-        else message.info({ content: res.note || '已复制到剪贴板，请在聊天窗口粘贴', duration: 5 });
-        const fresh = await window.api.getStickerById(sticker.id);
-        if (fresh) { setSticker(fresh); updateLocalSticker(fresh); }
-        void useStickerStore.getState().refresh();
-      } else {
-        message.error(res.error || '发送失败');
-      }
-    } catch (err: any) {
-      message.error(err?.message || '发送失败');
-    } finally {
-      setSendingTo(null);
-    }
+    const fresh = await window.api.getStickerById(sticker.id);
+    if (fresh) { setSticker(fresh); updateLocalSticker(fresh); }
+    void useStickerStore.getState().refresh();
   };
 
   const handleSaveAs = async () => {
@@ -259,16 +246,14 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
               <Button
                 type="primary"
                 icon={<WechatOutlined />}
-                loading={sendingTo === 'wechat'}
-                onClick={() => handleSendTo('wechat')}
+                onClick={() => setBatchPlatform('wechat')}
               >
                 发送到微信
               </Button>
               <Button
                 type="primary"
                 icon={<QqOutlined />}
-                loading={sendingTo === 'qq'}
-                onClick={() => handleSendTo('qq')}
+                onClick={() => setBatchPlatform('qq')}
                 style={{ background: '#3b82f6' }}
               >
                 发送到 QQ
@@ -283,8 +268,15 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
               </Popconfirm>
             </Space>
             <div className="modal-hint" style={{ marginTop: 8 }}>
-              发送到微信 / QQ：自动把表情图片复制到剪贴板并切到对应窗口，在聊天框按 Ctrl+V 即可发送（每次发送会计入使用次数）。
+              发送到微信 / QQ：先确认当前聊天窗口，软件会自动把表情粘贴到聊天框并按回车发送（GIF 保持动画，每次发送会计入使用次数）；发送后在聊天里右键图片选「添加到表情」即可收藏。
             </div>
+            <BatchSendModal
+              open={batchPlatform !== null}
+              platform={batchPlatform || 'qq'}
+              stickerIds={sticker ? [sticker.id] : []}
+              onClose={() => setBatchPlatform(null)}
+              onDone={() => void handleSendDone()}
+            />
           </div>
         </div>
       )}

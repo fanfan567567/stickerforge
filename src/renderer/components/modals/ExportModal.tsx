@@ -5,6 +5,7 @@ import { EXPORT_PRESETS, EXPORT_PRESET_ORDER } from '@shared/constants/platforms
 import type { ExportPreset, ExportSummary, ExportTargetInfo } from '@shared/types/platform';
 import type { ExportProgressEvent } from '@shared/types/ipc';
 import { useUiStore } from '../../stores/ui-store';
+import BatchSendModal from './BatchSendModal';
 
 interface Props {
   open: boolean;
@@ -24,7 +25,7 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ExportProgressEvent | null>(null);
   const [summary, setSummary] = useState<ExportSummary | null>(null);
-  const [sending, setSending] = useState<'wechat' | 'qq' | null>(null);
+  const [batchPlatform, setBatchPlatform] = useState<'wechat' | 'qq' | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -93,24 +94,6 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
       message.error(err?.message || '导出失败');
     } finally {
       setRunning(false);
-    }
-  };
-
-  const handleSendTo = async (target: 'wechat' | 'qq') => {
-    if (stickerIds.length !== 1) return;
-    setSending(target);
-    try {
-      const res = await window.api.sendStickerToPlatform(stickerIds[0], target);
-      if (res.ok) {
-        if (res.focused) message.success({ content: res.note || '已复制并切换窗口，按 Ctrl+V 粘贴', duration: 5 });
-        else message.info({ content: res.note || '已复制到剪贴板，请在聊天窗口粘贴', duration: 5 });
-      } else {
-        message.error(res.error || '发送失败');
-      }
-    } catch (err: any) {
-      message.error(err?.message || '发送失败');
-    } finally {
-      setSending(null);
     }
   };
 
@@ -257,29 +240,29 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
         />
       )}
 
-      {stickerIds.length === 1 && (
+      {stickerIds.length >= 1 && (
         <div className="modal-section" style={{ marginTop: 4 }}>
-          <Typography.Text strong>想直接在微信 / QQ 里发送或收藏？用这里</Typography.Text>
+          <Typography.Text strong>不导出文件，直接批量发送到微信 / QQ 当前聊天</Typography.Text>
           <div className="modal-hint" style={{ marginBottom: 8 }}>
-            点按钮后会自动复制到剪贴板（GIF 保持动画）并切到对应聊天窗口：在聊天框按 Ctrl+V 粘贴 → 发送后右键图片选「添加到表情」，即可保存到微信 / QQ 收藏表情。
+            支持多个表情一起发送：确认当前聊天窗口后，软件会逐个把表情粘贴到聊天框并按回车自动发送（GIF 保持动画），在聊天里右键图片选「添加到表情」即可收藏。
           </div>
           <Space wrap>
-            <Button icon={<WechatOutlined />} loading={sending === 'wechat'} disabled={!!sending || running} onClick={() => void handleSendTo('wechat')}>
-              发送到微信
+            <Button icon={<WechatOutlined />} disabled={!!batchPlatform || running} onClick={() => setBatchPlatform('wechat')}>
+              批量发送到微信{stickerIds.length > 1 ? ` (${stickerIds.length})` : ''}
             </Button>
-            <Button icon={<QqOutlined />} loading={sending === 'qq'} disabled={!!sending || running} onClick={() => void handleSendTo('qq')}>
-              发送到 QQ
+            <Button icon={<QqOutlined />} disabled={!!batchPlatform || running} onClick={() => setBatchPlatform('qq')}>
+              批量发送到 QQ{stickerIds.length > 1 ? ` (${stickerIds.length})` : ''}
             </Button>
           </Space>
         </div>
       )}
-      {stickerIds.length > 1 && (
-        <div className="modal-section" style={{ marginTop: 4 }}>
-          <div className="modal-hint">
-            「发送到微信 / 发送到 QQ」一次处理 1 个表情；请单独选中一个表情后点「发送」。
-          </div>
-        </div>
-      )}
+
+      <BatchSendModal
+        open={batchPlatform !== null}
+        platform={batchPlatform || 'qq'}
+        stickerIds={stickerIds}
+        onClose={() => setBatchPlatform(null)}
+      />
 
       <div className="modal-actions">
         {running ? (

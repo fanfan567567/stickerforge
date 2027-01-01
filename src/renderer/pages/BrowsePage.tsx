@@ -28,6 +28,7 @@ import StickerGrid from '../components/sticker/StickerGrid';
 import StickerDetailModal from '../components/sticker/StickerDetailModal';
 import ImportModal from '../components/modals/ImportModal';
 import ExportModal from '../components/modals/ExportModal';
+import BatchSendModal from '../components/modals/BatchSendModal';
 import { useStickerStore } from '../stores/sticker-store';
 import { useUiStore } from '../stores/ui-store';
 import { useCollectionStore } from '../stores/collection-store';
@@ -54,7 +55,7 @@ const BrowsePage: React.FC = () => {
   const [pendingPaths, setPendingPaths] = useState<string[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [searchText, setSearchText] = useState(query);
-  const [sending, setSending] = useState<'wechat' | 'qq' | null>(null);
+  const [batchPlatform, setBatchPlatform] = useState<'wechat' | 'qq' | null>(null);
 
   // Initial load + react to route collection change
   useEffect(() => {
@@ -93,25 +94,6 @@ const BrowsePage: React.FC = () => {
     clearSelection();
     void refresh();
     antMessage.success('已从合集移除');
-  };
-
-  const handleQuickSend = async (target: 'wechat' | 'qq') => {
-    if (selectedIds.length !== 1) return;
-    setSending(target);
-    try {
-      const res = await window.api.sendStickerToPlatform(selectedIds[0], target);
-      if (res.ok) {
-        if (res.focused) antMessage.success(res.note || '已复制并切换窗口，按 Ctrl+V 发送');
-        else antMessage.info({ content: res.note || '已复制到剪贴板，请在聊天窗口粘贴', duration: 5 });
-        void refresh();
-      } else {
-        antMessage.error(res.error || '发送失败');
-      }
-    } catch (err: any) {
-      antMessage.error(err?.message || '发送失败');
-    } finally {
-      setSending(null);
-    }
   };
 
   const isFiltered = !!(filter.format || filter.isAnimated !== undefined || filter.tagId || filter.sourcePlatform || query);
@@ -161,21 +143,19 @@ const BrowsePage: React.FC = () => {
           </AntButton>
           <AntButton
             icon={<WechatOutlined />}
-            disabled={selectedIds.length !== 1}
-            loading={sending === 'wechat'}
-            onClick={() => handleQuickSend('wechat')}
-            title={selectedIds.length > 1 ? '一次只能向微信发送一个表情' : '复制该表情并切换到微信窗口，按 Ctrl+V 发送'}
+            disabled={selectedIds.length === 0}
+            onClick={() => setBatchPlatform('wechat')}
+            title={selectedIds.length === 0 ? '请先勾选要发送的表情' : `把选中的 ${selectedIds.length} 个表情直接批量发送到微信当前聊天（不走文件）`}
           >
-            发送到微信
+            发送到微信{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
           </AntButton>
           <AntButton
             icon={<QqOutlined />}
-            disabled={selectedIds.length !== 1}
-            loading={sending === 'qq'}
-            onClick={() => handleQuickSend('qq')}
-            title={selectedIds.length > 1 ? '一次只能向 QQ 发送一个表情' : '复制该表情并切换到 QQ 窗口，按 Ctrl+V 发送'}
+            disabled={selectedIds.length === 0}
+            onClick={() => setBatchPlatform('qq')}
+            title={selectedIds.length === 0 ? '请先勾选要发送的表情' : `把选中的 ${selectedIds.length} 个表情直接批量发送到 QQ 当前聊天（不走文件）`}
           >
-            发送到 QQ
+            发送到 QQ{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
           </AntButton>
           {collectionId ? (
             <AntButton icon={<CloseCircleOutlined />} disabled={selectedIds.length === 0} onClick={handleRemoveFromCollection}>
@@ -281,6 +261,13 @@ const BrowsePage: React.FC = () => {
         onImported={() => refresh()}
       />
       <ExportModal open={exportOpen} stickerIds={selectedIds} onClose={() => setExportOpen(false)} />
+      <BatchSendModal
+        open={batchPlatform !== null}
+        platform={batchPlatform || 'qq'}
+        stickerIds={selectedIds}
+        onClose={() => setBatchPlatform(null)}
+        onDone={() => void refresh()}
+      />
       <StickerDetailModal
         stickerId={detailId}
         onClose={() => setDetailId(null)}

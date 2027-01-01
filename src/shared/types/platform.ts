@@ -137,3 +137,35 @@ export interface SendToPlatformResult {
   /** Extra guidance shown to the user */
   note?: string;
 }
+
+export interface BatchSendItemResult {
+  stickerId: string;
+  name: string;
+  ok: boolean;
+  error?: string;
+}
+
+/** Result of automatically pasting + sending multiple stickers into the current chat. */
+export interface BatchSendResult {
+  ok: boolean;
+  error?: string;
+  platform: 'wechat' | 'qq';
+  total: number;
+  sent: number;
+  failed: number;
+  /** Whether the target client window was brought to the foreground */
+  focused: boolean;
+  items: BatchSendItemResult[];
+  note?: string;
+}
+
+/** Progress event emitted while a batch send is running. */
+export interface BatchSendProgressEvent {
+  platform: 'wechat' | 'qq';
+  current: number;
+  total: number;
+  stickerId: string;
+  name: string;
+  ok: boolean;
+  error?: string;
+}

@@ -11,6 +11,7 @@ import { resolveExportTarget, resolveExportTargets } from '../services/export-ta
 import { ensureDirs, PATHS } from '../utils/paths';
 import { sanitizeExportDir } from '../utils/export-dir';
 import { copyStickerFileToChatClipboard } from '../utils/chat-clipboard';
+import { pasteIntoChat } from '../utils/chat-input';
 import { existsSync, readFileSync, copyFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
@@ -18,7 +19,7 @@ import { execFile } from 'child_process';
 import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
-import type { ExportRequest, SendToPlatformResult } from '@shared/types/platform';
+import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult } from '@shared/types/platform';
 import type { ConvertRequest } from '@shared/types/ipc';
 import type { Database } from 'sql.js';
 
@@ -29,6 +30,9 @@ let exportService: ExportService;
 let conversionService: ConversionService;
 let appSettings: AppSettings = { ...DEFAULT_SETTINGS };
 let dbRef: Database | null = null;
+let batchSending = false;
+
+const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** id -> { filePath, thumbnailPath } cache used by the sticker:// protocol */
 const mediaCache = new Map<string, { filePath: string; thumbnailPath: string }>();
@@ -335,6 +339,111 @@ export async function initIpc(): Promise<void> {
       };
     } catch (err: any) {
       return { ok: false, error: err?.message || '发送失败' };
+    }
+  });
+
+  /**
+   * Direct batch send (no files): for each selected sticker, copy it to the clipboard (GIF kept animated),
+   * keep the WeChat/QQ window in front, Ctrl+V into the currently open chat and press Enter.
+   * Stops safely if another app steals the foreground (pasteIntoChat verifies the foreground process).
+   */
+  ipcMain.handle('platform:send-batch', async (_e, rawIds: string[], platform: 'wechat' | 'qq', autoSend = true): Promise<BatchSendResult> => {
+    const label = platform === 'qq' ? 'QQ' : '微信';
+    const ids = Array.from(new Set(Array.isArray(rawIds) ? rawIds : [])).filter(Boolean);
+    const base = { platform, total: ids.length, sent: 0, failed: 0, focused: false, items: [] as BatchSendItemResult[] };
+    if (platform !== 'wechat' && platform !== 'qq') return { ...base, ok: false, error: '不支持的发送目标' };
+    if (ids.length === 0) return { ...base, ok: false, error: '请先选择要发送的表情包' };
+    if (batchSending) return { ...base, ok: false, error: '正在发送中，请等待当前批次完成' };
+
+    batchSending = true;
+    try {
+      const focused = await focusPlatformWindow(platform);
+      if (!focused) {
+        return {
+          ...base,
+          ok: false,
+          failed: ids.length,
+          error: `没有找到运行中的${label}窗口，请先打开并登录${label}后再试`,
+          note: `未找到运行中的${label}窗口，未发送任何表情`,
+        };
+      }
+      base.focused = true;
+      const items: BatchSendItemResult[] = [];
+      let sent = 0;
+      let focusOk = true;
+
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        const s = stickerService.getStickerById(id);
+        let item: BatchSendItemResult = { stickerId: id, name: s?.name || id, ok: false };
+        try {
+          if (!s || !existsSync(s.filePath)) {
+            item.error = '表情包文件不存在';
+          } else {
+            // 1) Put the sticker on the clipboard (animated GIF friendly, with NativeImage fallback).
+            let copied = await copyStickerFileToChatClipboard(s.filePath);
+            if (!copied) {
+              const image = await loadClipboardImage(s.filePath);
+              if (!image) throw new Error('该表情格式无法放入剪贴板');
+              clipboard.writeImage(image);
+              copied = true;
+            }
+            await delay(120);
+
+            // 2) Re-focus if needed, then paste + Enter, refusing to type into any other app.
+            if (!focusOk) {
+              focusOk = await focusPlatformWindow(platform);
+              if (focusOk) await delay(350);
+            }
+            let keyRes: { ok: boolean; foreground?: string } = focusOk ? await pasteIntoChat(platform, autoSend) : { ok: false };
+            if (!keyRes.ok && keyRes.foreground) {
+              // Focus was stolen between stickers: bring the chat window back once and retry this sticker.
+              focusOk = await focusPlatformWindow(platform);
+              if (focusOk) {
+                await delay(450);
+                keyRes = await pasteIntoChat(platform, autoSend);
+              }
+            }
+            if (!keyRes.ok) {
+              focusOk = false;
+              item.error = keyRes.foreground
+                ? `当前前台窗口是 ${keyRes.foreground}，已跳过该表情（没有向其他程序发送按键）`
+                : `未能向${label}窗口发送粘贴/回车按键，请确认${label}没有最小化或被遮挡`;
+            } else {
+              item.ok = true;
+              sent++;
+            }
+          }
+        } catch (err: any) {
+          item.error = err?.message || '发送失败';
+        }
+        items.push(item);
+        sendToAll('platform:send-progress', {
+          platform,
+          current: i + 1,
+          total: ids.length,
+          stickerId: id,
+          name: item.name,
+          ok: item.ok,
+          error: item.error,
+        });
+        if (item.ok) await delay(180);
+      }
+
+      const okIds = items.filter((it) => it.ok).map((it) => it.stickerId);
+      if (okIds.length > 0) {
+        stickerService.recordUsage(okIds);
+        saveDb();
+      }
+      const failed = ids.length - sent;
+      const note = sent > 0
+        ? `已自动发送 ${sent} 个表情到${label}当前聊天${failed > 0 ? `，${failed} 个未发出` : ''}。发送后在聊天中右键图片选「添加到表情」即可加入${label}收藏。`
+        : `没有表情被发送${failed > 0 ? `（${failed} 个失败）` : ''}`;
+      return { ...base, ok: sent > 0, sent, failed, items, note, error: sent === 0 ? (items.find((it) => it.error)?.error || '发送失败') : undefined };
+    } catch (err: any) {
+      return { ...base, ok: false, error: err?.message || '批量发送失败', note: '批量发送过程中出现错误' };
+    } finally {
+      batchSending = false;
     }
   });
 

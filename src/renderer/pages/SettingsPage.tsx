@@ -88,7 +88,7 @@ const SettingsPage: React.FC = () => {
                   {currentTarget?.path || '正在读取本机平台表情文件夹...'}
                 </div>
                 {currentTarget?.isPlatformFolder && (
-                  <div className="setting-desc">文件导出到平台原文件目录仅用于备份；要在微信 / QQ 中直接使用，请在导出窗口或表情详情点「发送到微信 / QQ」粘贴到聊天框后添加到表情。</div>
+                  <div className="setting-desc">文件导出到平台原文件目录仅用于备份；要在微信 / QQ 中直接使用，请勾选一个或多个表情后点「发送到微信 / QQ」，软件会逐个自动粘贴并回车发送到当前聊天，发送后右键图片「添加到表情」即可收藏。</div>
                 )}
               </div>
               <Space>
@@ -183,7 +183,7 @@ const SettingsPage: React.FC = () => {
 
           <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
             <Descriptions column={1} size="small">
-              <Descriptions.Item label="版本">v{appInfo?.version || '1.5.0'}</Descriptions.Item>
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.6.0'}</Descriptions.Item>
               <Descriptions.Item label="功能">
                 表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 格式转换 / 微信·QQ·Telegram·Discord 规格导出
               </Descriptions.Item>
