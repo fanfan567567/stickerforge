@@ -8,6 +8,7 @@ import { ConversionService } from '../services/conversion.service';
 import { registerAdapters, findDefaultPaths, discoverLocalSources } from '../adapters';
 import { detectStickerFolders } from '../adapters/folder-scanner';
 import { ensureDirs, PATHS } from '../utils/paths';
+import { sanitizeExportDir } from '../utils/export-dir';
 import { existsSync, readFileSync, copyFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
@@ -146,14 +147,13 @@ export async function initIpc(): Promise<void> {
     stmt.free();
   } catch { /* keep defaults */ }
 
-  // One-time migration (v1.2.1): older versions auto-saved every export dir into `lastExportDir`,
-  // which could point at an obscure/deleted folder. Reset it so exports default to the app's own
-  // exports directory (sub-folder per preset). Missing folders are also ignored on every launch.
-  if (!appSettings.exportDirMigrated) {
-    appSettings = { ...appSettings, lastExportDir: '', exportDirMigrated: true };
-    persistSettings();
-  } else if (appSettings.lastExportDir && !existsSync(appSettings.lastExportDir)) {
-    appSettings = { ...appSettings, lastExportDir: '' };
+  // One-time migration (v1.2.1) + continuous sanitising (v1.3.1):
+  // older versions auto-saved every export dir into `lastExportDir` (v1.1.0 saved the app's own
+  // exports root), which bypassed the per-preset sub-folder. Always clear invalid values or paths
+  // equal to / inside the app's exports directory so exports go to `exports/<平台子文件夹>`.
+  const cleanedExportDir = sanitizeExportDir(appSettings.lastExportDir, PATHS.exports);
+  if (!appSettings.exportDirMigrated || cleanedExportDir !== (appSettings.lastExportDir || '')) {
+    appSettings = { ...appSettings, lastExportDir: cleanedExportDir, exportDirMigrated: true };
     persistSettings();
   }
 
@@ -476,7 +476,11 @@ export async function initIpc(): Promise<void> {
   ipcMain.handle('settings:get', () => appSettings);
 
   ipcMain.handle('settings:update', (_e, partial: Partial<AppSettings>) => {
-    appSettings = { ...appSettings, ...partial };
+    let next = partial || {};
+    if (Object.prototype.hasOwnProperty.call(next, 'lastExportDir')) {
+      next = { ...next, lastExportDir: sanitizeExportDir(next.lastExportDir, PATHS.exports) };
+    }
+    appSettings = { ...appSettings, ...next };
     persistSettings();
     return appSettings;
   });
