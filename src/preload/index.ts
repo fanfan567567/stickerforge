@@ -71,6 +71,7 @@ const api = {
     ipcRenderer.invoke('platform:send-batch', stickerIds, platform, autoSend),
   stageBatchImport: (stickerIds: string[], platform: 'qq' | 'wechat' = 'qq') =>
     ipcRenderer.invoke('platform:stage-batch-import', stickerIds, platform),
+  autoFavoriteQQ: (stickerIds: string[]) => ipcRenderer.invoke('platform:auto-favorite-qq', stickerIds),
 
   // Dialogs / filesystem bridge
   openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),

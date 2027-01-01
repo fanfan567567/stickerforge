@@ -2,7 +2,7 @@ import type { Sticker, PlatformType, ImageFormat, FilterOpts, PaginatedResult } 
 import type { Collection, CreateCollectionDTO, UpdateCollectionDTO, CollectionTreeNode } from '@shared/types/collection';
 import type { Tag, CreateTagDTO } from '@shared/types/tag';
 import type { AppSettings } from '@shared/types/settings';
-import type { ExportRequest, ExportSummary, LocalSourceInfo, SendToPlatformResult, BatchSendResult, BatchSendProgressEvent, BatchImportStageResult, DetectedStickerFolder, ExportTargetInfo, ExportPreset } from '@shared/types/platform';
+import type { ExportRequest, ExportSummary, LocalSourceInfo, SendToPlatformResult, BatchSendResult, BatchSendProgressEvent, BatchImportStageResult, BatchAutoFavoriteResult, DetectedStickerFolder, ExportTargetInfo, ExportPreset } from '@shared/types/platform';
 import type { ImportProgressEvent, ImportSummary, ExportProgressEvent, ConvertRequest, ConvertResultItem, AppInfo, StickerImageData, CreateStickerResult } from '@shared/types/ipc';
 
 interface StickerForgeAPI {
@@ -57,6 +57,7 @@ interface StickerForgeAPI {
   sendStickerToPlatform: (stickerId: string, platform: 'wechat' | 'qq') => Promise<SendToPlatformResult>;
   sendStickersBatch: (stickerIds: string[], platform: 'wechat' | 'qq', autoSend?: boolean) => Promise<BatchSendResult>;
   stageBatchImport: (stickerIds: string[], platform?: 'qq' | 'wechat') => Promise<BatchImportStageResult>;
+  autoFavoriteQQ: (stickerIds: string[]) => Promise<BatchAutoFavoriteResult>;
 
   openFileDialog: () => Promise<string[] | null>;
   openFolderDialog: (defaultPath?: string) => Promise<string | null>;

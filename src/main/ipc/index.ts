@@ -12,6 +12,7 @@ import { ensureDirs, PATHS } from '../utils/paths';
 import { sanitizeExportDir } from '../utils/export-dir';
 import { copyStickerFileToChatClipboard } from '../utils/chat-clipboard';
 import { pasteIntoChat } from '../utils/chat-input';
+import { runQqAutoFavorite } from '../utils/qq-auto-favorite';
 import { existsSync, readFileSync, copyFileSync, mkdirSync, rmSync, writeFileSync, unlinkSync } from 'fs';
 import { join, extname } from 'path';
 import { pathToFileURL } from 'url';
@@ -20,7 +21,7 @@ import { v7 as uuidv7 } from 'uuid';
 import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
-import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult, BatchImportStageResult } from '@shared/types/platform';
+import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult, BatchImportStageResult, BatchAutoFavoriteResult } from '@shared/types/platform';
 import type { ConvertRequest, StickerImageData, CreateStickerResult } from '@shared/types/ipc';
 import type { Database } from 'sql.js';
 
@@ -455,33 +456,30 @@ export async function initIpc(): Promise<void> {
 
   /**
    * "批量添加到表情": stages the selected stickers in a temporary folder (NOT an export/backup folder)
-   * so the user can feed them to QQ's own official "批量导入表情包" in one go. The folder path is also
+   * so the user can feed them to QQ's own official import in one go. The folder path is also
    * copied to the clipboard; nothing is written into QQ's encrypted database.
    */
-  ipcMain.handle('platform:stage-batch-import', (_e, rawIds: string[], platform: 'qq' | 'wechat' = 'qq'): BatchImportStageResult => {
-    const ids = Array.from(new Set(Array.isArray(rawIds) ? rawIds : [])).filter(Boolean);
+  async function stageBatchImportFolder(ids: string[], platform: 'qq' | 'wechat'): Promise<{ result: BatchImportStageResult; files: string[] }> {
     if (platform !== 'qq') {
       return {
-        ok: false,
-        error: '微信电脑版没有批量导入收藏表情的入口；请先用「发送到微信」批量发到聊天，再逐个右键图片选「添加到表情」',
-        platform,
-        folderPath: '',
-        count: 0,
-        skipped: 0,
-        copiedToClipboard: false,
+        files: [],
+        result: {
+          ok: false,
+          error: '微信电脑版没有批量导入收藏表情的入口；请先用「发送到微信」批量发到聊天，再逐个右键图片选「添加到表情」',
+          platform, folderPath: '', count: 0, skipped: 0, copiedToClipboard: false,
+        },
       };
     }
     if (ids.length === 0) {
-      return { ok: false, error: '请先选择要添加的表情包', platform, folderPath: '', count: 0, skipped: 0, copiedToClipboard: false };
+      return { files: [], result: { ok: false, error: '请先选择要添加的表情包', platform, folderPath: '', count: 0, skipped: 0, copiedToClipboard: false } };
     }
-    const folderPath = join(app.getPath('temp'), 'StickerForge-QQ批量导入');
+    const folderPath = join(app.getPath('temp'), `StickerForge-QQ批量导入-${Date.now().toString(36)}`);
     try {
-      if (existsSync(folderPath)) rmSync(folderPath, { recursive: true, force: true });
       mkdirSync(folderPath, { recursive: true });
     } catch (err: any) {
-      return { ok: false, error: `无法创建临时中转文件夹：${err?.message || '未知错误'}`, platform, folderPath, count: 0, skipped: 0, copiedToClipboard: false };
+      return { files: [], result: { ok: false, error: `无法创建临时中转文件夹：${err?.message || '未知错误'}`, platform, folderPath, count: 0, skipped: 0, copiedToClipboard: false } };
     }
-    let count = 0;
+    const files: string[] = [];
     let skipped = 0;
     const usedNames = new Set<string>();
     for (const id of ids) {
@@ -491,12 +489,22 @@ export async function initIpc(): Promise<void> {
         const extMatch = s.filePath.match(/\.[^.\\/]+$/);
         const ext = (extMatch ? extMatch[0] : '.png').toLowerCase();
         const base = String(s.name || 'sticker').replace(/[\\/:*?"<>|\r\n\t]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || 'sticker';
-        let filename = `${base}${ext}`;
+        const qqSafe = ['.png', '.jpg', '.jpeg', '.gif'].includes(ext);
+        const outExt = qqSafe ? ext : '.png';
+        let filename = `${base}${outExt}`;
         let n = 2;
-        while (usedNames.has(filename.toLowerCase())) filename = `${base}_${n++}${ext}`;
+        while (usedNames.has(filename.toLowerCase())) filename = `${base}_${n++}${outExt}`;
         usedNames.add(filename.toLowerCase());
-        copyFileSync(s.filePath, join(folderPath, filename));
-        count++;
+        const outPath = join(folderPath, filename);
+        if (qqSafe) {
+          copyFileSync(s.filePath, outPath);
+        } else {
+          // QQ's picker only accepts png/jpg/jpeg/gif — convert other formats (webp/bmp/tiff/avif) to PNG.
+          const sharp = (await import('sharp')).default;
+          const png = await sharp(s.filePath, { animated: false }).png().toBuffer();
+          writeFileSync(outPath, png);
+        }
+        files.push(outPath);
       } catch {
         skipped++;
       }
@@ -507,13 +515,53 @@ export async function initIpc(): Promise<void> {
       copiedToClipboard = true;
     } catch { /* clipboard is best-effort */ }
     return {
-      ok: count > 0,
-      error: count === 0 ? '选中的表情包文件都不存在，无法准备批量导入' : undefined,
-      platform,
-      folderPath,
-      count,
-      skipped,
-      copiedToClipboard,
+      files,
+      result: {
+        ok: files.length > 0,
+        error: files.length === 0 ? '选中的表情包文件都不存在，无法准备批量导入' : undefined,
+        platform,
+        folderPath,
+        count: files.length,
+        skipped,
+        copiedToClipboard,
+      },
+    };
+  }
+
+  ipcMain.handle('platform:stage-batch-import', async (_e, rawIds: string[], platform: 'qq' | 'wechat' = 'qq'): Promise<BatchImportStageResult> => {
+    const ids = Array.from(new Set(Array.isArray(rawIds) ? rawIds : [])).filter(Boolean);
+    const { result } = await stageBatchImportFolder(ids, platform);
+    return result;
+  });
+
+  /** Experimental: autonomously click through QQ's favorites → + picker to add the selected stickers. */
+  ipcMain.handle('platform:auto-favorite-qq', async (_e, rawIds: string[]): Promise<BatchAutoFavoriteResult> => {
+    const ids = Array.from(new Set(Array.isArray(rawIds) ? rawIds : [])).filter(Boolean);
+    if (ids.length === 0) {
+      return { ok: false, error: '请先选择要添加的表情包', platform: 'qq', requested: 0, added: 0, capacityLimited: false, capacityAllowed: 0 };
+    }
+    const { result, files } = await stageBatchImportFolder(ids, 'qq');
+    if (!result.ok) {
+      return { ok: false, error: result.error || '准备表情文件失败', platform: 'qq', requested: ids.length, added: 0, capacityLimited: false, capacityAllowed: 0 };
+    }
+    const auto = await runQqAutoFavorite(files);
+    let note: string | undefined;
+    if (auto.ok) {
+      note = auto.capacityLimited
+        ? `已自动添加 ${auto.added} 个到 QQ 收藏表情；QQ 提示收藏表情空间不足（本次最多只能添加 ${auto.capacityAllowed || auto.added} 张），还有 ${Math.max(0, auto.requested - auto.added)} 个未添加。请先在 QQ 收藏表情面板右键删除旧表情，再回来批量添加。`
+        : `已自动把 ${auto.added} 个表情添加到 QQ 收藏表情`;
+    } else if (auto.capacityLimited) {
+      note = 'QQ 提示收藏表情空间不足，本次没有添加。请先在 QQ 收藏表情面板右键删除旧表情（非 SVIP 收藏上限约 500 张）后再试。';
+    }
+    return {
+      ok: auto.ok,
+      error: auto.ok ? undefined : (auto.error || note || '自动添加到 QQ 收藏失败'),
+      platform: 'qq',
+      requested: auto.requested || ids.length,
+      added: auto.added,
+      capacityLimited: auto.capacityLimited,
+      capacityAllowed: auto.capacityAllowed,
+      note,
     };
   });
 

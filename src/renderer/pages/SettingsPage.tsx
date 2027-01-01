@@ -155,9 +155,9 @@ const SettingsPage: React.FC = () => {
 
           <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
             <Descriptions column={1} size="small">
-              <Descriptions.Item label="版本">v{appInfo?.version || '1.8.0'}</Descriptions.Item>
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.9.0'}</Descriptions.Item>
               <Descriptions.Item label="功能">
-                表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 制作表情（配字、纯文字斗图）/ 格式转换 / 批量直发微信·QQ / 批量添加到 QQ 收藏表情
+                表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 制作表情（配字、纯文字斗图）/ 格式转换 / 批量直发微信·QQ / 批量添加到 QQ 收藏表情（支持实验性一键自动添加）
               </Descriptions.Item>
               <Descriptions.Item label="支持格式">GIF · PNG · APNG · WebP · JPG · BMP · TIFF · AVIF</Descriptions.Item>
               <Descriptions.Item label="数据存储">所有表情包和数据库仅保存在本机，不联网、不上传</Descriptions.Item>

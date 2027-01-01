@@ -181,3 +181,19 @@ export interface BatchImportStageResult {
   skipped: number;
   copiedToClipboard: boolean;
 }
+
+/** Result of the experimental automatic QQ favorites import (clicks QQ's own 收藏→+ 导入窗口). */
+export interface BatchAutoFavoriteResult {
+  ok: boolean;
+  error?: string;
+  platform: 'qq';
+  /** Number of stickers the user selected */
+  requested: number;
+  /** Number of stickers actually accepted by QQ */
+  added: number;
+  /** True when QQ reported the favorites quota is full / too small */
+  capacityLimited: boolean;
+  /** How many QQ allows to add on this attempt (parsed from QQ's prompt), 0 if unknown/none */
+  capacityAllowed: number;
+  note?: string;
+}
