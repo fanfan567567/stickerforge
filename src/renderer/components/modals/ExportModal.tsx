@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Radio, Button, Input, Progress, Alert, Typography, Tag, Space, message, Tooltip } from 'antd';
-import { FolderOpenOutlined, ExportOutlined, CheckCircleOutlined, RollbackOutlined } from '@ant-design/icons';
+import { FolderOpenOutlined, ExportOutlined, CheckCircleOutlined, RollbackOutlined, WechatOutlined, QqOutlined } from '@ant-design/icons';
 import { EXPORT_PRESETS, EXPORT_PRESET_ORDER } from '@shared/constants/platforms';
 import type { ExportPreset, ExportSummary, ExportTargetInfo } from '@shared/types/platform';
 import type { ExportProgressEvent } from '@shared/types/ipc';
@@ -24,6 +24,7 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ExportProgressEvent | null>(null);
   const [summary, setSummary] = useState<ExportSummary | null>(null);
+  const [sending, setSending] = useState<'wechat' | 'qq' | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -75,7 +76,13 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
       if (preset !== settings?.defaultExportPreset) void updateSettings({ defaultExportPreset: preset });
       if (result.exported > 0) {
         if (result.failed === 0) {
-          message.success({ content: `已导出 ${result.exported} 个文件到：${result.outputDir}`, duration: 5 });
+          const backupOnly = preset === 'wechat' || preset === 'qq';
+          message.success({
+            content: backupOnly
+              ? `已备份 ${result.exported} 个原文件到：${result.outputDir}（不会自动加入收藏；请点下方「发送到微信 / 发送到 QQ」使用）`
+              : `已导出 ${result.exported} 个文件到：${result.outputDir}`,
+            duration: backupOnly ? 6 : 5,
+          });
         } else {
           message.warning(`已导出 ${result.exported} 个，失败 ${result.failed} 个，位置：${result.outputDir}`);
         }
@@ -86,6 +93,24 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
       message.error(err?.message || '导出失败');
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleSendTo = async (target: 'wechat' | 'qq') => {
+    if (stickerIds.length !== 1) return;
+    setSending(target);
+    try {
+      const res = await window.api.sendStickerToPlatform(stickerIds[0], target);
+      if (res.ok) {
+        if (res.focused) message.success({ content: res.note || '已复制并切换窗口，按 Ctrl+V 粘贴', duration: 5 });
+        else message.info({ content: res.note || '已复制到剪贴板，请在聊天窗口粘贴', duration: 5 });
+      } else {
+        message.error(res.error || '发送失败');
+      }
+    } catch (err: any) {
+      message.error(err?.message || '发送失败');
+    } finally {
+      setSending(null);
     }
   };
 
@@ -103,6 +128,7 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
       onCancel={() => { if (!running) onClose(); }}
       title={`导出 ${stickerIds.length} 个表情包`}
       width={660}
+      styles={{ body: { maxHeight: '68vh', overflowY: 'auto', paddingRight: 6 } }}
       maskClosable={!running}
       footer={null}
       destroyOnClose
@@ -131,8 +157,9 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
 
       <div className="modal-section">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Typography.Text strong>2. 导出到本机真实表情文件夹</Typography.Text>
+          <Typography.Text strong>2. 仅备份到本机真实表情文件夹（不会加入平台收藏）</Typography.Text>
           {target?.isPlatformFolder && <Tag color="green">本机真实平台目录</Tag>}
+          {(preset === 'wechat' || preset === 'qq') && <Tag color="orange">仅原文件备份，QQ / 微信不会显示</Tag>}
           {target && !target.isPlatformFolder && <Tag color="orange">未检测到平台目录，使用系统文件夹</Tag>}
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
@@ -155,8 +182,13 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
               : (target?.note || '将导出到本机对应平台的表情包文件夹。')}
         </div>
         {target?.isPlatformFolder && target.mode === 'wechat4' && (
-          <div className="modal-hint" style={{ marginTop: 4 }}>
-            微信 4.x 表情由加密数据库管理；若导出后微信表情面板没有立即出现，请重启微信，或在表情详情里用「发送到微信」复制到聊天框后右键「添加到表情」。
+          <div className="modal-hint" style={{ marginTop: 4, color: '#d9a441' }}>
+            注意：微信 4.x 收藏表情由加密数据库管理，仅把文件写进 Persist 文件夹微信不会显示；请在下方点「发送到微信」，在聊天框按 Ctrl+V 粘贴后右键图片选「添加到表情」。
+          </div>
+        )}
+        {target?.isPlatformFolder && target.mode === 'qq-personal' && (
+          <div className="modal-hint" style={{ marginTop: 4, color: '#d9a441' }}>
+            注意：QQ 收藏表情列表由 QQ 账号管理，仅把文件放进 Ori 文件夹 QQ 不会显示或使用；请在下方点「发送到 QQ」，在聊天框按 Ctrl+V 粘贴（GIF 保持动画）后右键图片选「添加到表情」。
           </div>
         )}
       </div>
@@ -225,6 +257,30 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
         />
       )}
 
+      {stickerIds.length === 1 && (
+        <div className="modal-section" style={{ marginTop: 4 }}>
+          <Typography.Text strong>想直接在微信 / QQ 里发送或收藏？用这里</Typography.Text>
+          <div className="modal-hint" style={{ marginBottom: 8 }}>
+            点按钮后会自动复制到剪贴板（GIF 保持动画）并切到对应聊天窗口：在聊天框按 Ctrl+V 粘贴 → 发送后右键图片选「添加到表情」，即可保存到微信 / QQ 收藏表情。
+          </div>
+          <Space wrap>
+            <Button icon={<WechatOutlined />} loading={sending === 'wechat'} disabled={!!sending || running} onClick={() => void handleSendTo('wechat')}>
+              发送到微信
+            </Button>
+            <Button icon={<QqOutlined />} loading={sending === 'qq'} disabled={!!sending || running} onClick={() => void handleSendTo('qq')}>
+              发送到 QQ
+            </Button>
+          </Space>
+        </div>
+      )}
+      {stickerIds.length > 1 && (
+        <div className="modal-section" style={{ marginTop: 4 }}>
+          <div className="modal-hint">
+            「发送到微信 / 发送到 QQ」一次处理 1 个表情；请单独选中一个表情后点「发送」。
+          </div>
+        </div>
+      )}
+
       <div className="modal-actions">
         {running ? (
           <Button onClick={onClose} disabled>导出中...</Button>
@@ -239,7 +295,9 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
             loading={running}
             disabled={stickerIds.length === 0 || !outputDir.trim()}
           >
-            {summary ? '再导出一次' : `导出 ${stickerIds.length} 个`}
+            {(preset === 'wechat' || preset === 'qq')
+              ? (summary ? '再备份一次' : `仅备份 ${stickerIds.length} 个`)
+              : (summary ? '再导出一次' : `导出 ${stickerIds.length} 个`)}
           </Button>
         </Tooltip>
       </div>

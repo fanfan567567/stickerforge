@@ -87,6 +87,9 @@ const SettingsPage: React.FC = () => {
                 <div className="setting-desc" style={{ wordBreak: 'break-all' }}>
                   {currentTarget?.path || '正在读取本机平台表情文件夹...'}
                 </div>
+                {currentTarget?.isPlatformFolder && (
+                  <div className="setting-desc">文件导出到平台原文件目录仅用于备份；要在微信 / QQ 中直接使用，请在导出窗口或表情详情点「发送到微信 / QQ」粘贴到聊天框后添加到表情。</div>
+                )}
               </div>
               <Space>
                 <Button
@@ -136,7 +139,7 @@ const SettingsPage: React.FC = () => {
                 <Space wrap>
                   <span className="mono" style={{ wordBreak: 'break-all' }}>{wechatTarget?.path || '未检测到'}</span>
                   <Tag color={wechatTarget?.isPlatformFolder ? 'green' : 'orange'}>
-                    {wechatTarget?.isPlatformFolder ? '真实收藏表情目录' : '未检测到'}
+                    {wechatTarget?.isPlatformFolder ? '真实表情原文件目录' : '未检测到'}
                   </Tag>
                   {wechatTarget?.path && (
                     <Button size="small" icon={<FolderOpenOutlined />} onClick={() => window.api.openPath(wechatTarget.path)}>打开</Button>
@@ -147,7 +150,7 @@ const SettingsPage: React.FC = () => {
                 <Space wrap>
                   <span className="mono" style={{ wordBreak: 'break-all' }}>{qqTarget?.path || '未检测到'}</span>
                   <Tag color={qqTarget?.isPlatformFolder ? 'green' : 'orange'}>
-                    {qqTarget?.isPlatformFolder ? '真实收藏表情目录' : '未检测到'}
+                    {qqTarget?.isPlatformFolder ? '真实表情原文件目录' : '未检测到'}
                   </Tag>
                   {qqTarget?.path && (
                     <Button size="small" icon={<FolderOpenOutlined />} onClick={() => window.api.openPath(qqTarget.path)}>打开</Button>
@@ -180,7 +183,7 @@ const SettingsPage: React.FC = () => {
 
           <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
             <Descriptions column={1} size="small">
-              <Descriptions.Item label="版本">v{appInfo?.version || '1.4.0'}</Descriptions.Item>
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.4.1'}</Descriptions.Item>
               <Descriptions.Item label="功能">
                 表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 格式转换 / 微信·QQ·Telegram·Discord 规格导出
               </Descriptions.Item>

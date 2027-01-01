@@ -10,6 +10,7 @@ import { detectStickerFolders } from '../adapters/folder-scanner';
 import { resolveExportTarget, resolveExportTargets } from '../services/export-targets';
 import { ensureDirs, PATHS } from '../utils/paths';
 import { sanitizeExportDir } from '../utils/export-dir';
+import { copyStickerFileToChatClipboard } from '../utils/chat-clipboard';
 import { existsSync, readFileSync, copyFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
@@ -69,7 +70,7 @@ async function loadClipboardImage(filePath: string): Promise<Electron.NativeImag
   }
 }
 
-/** Brings a running WeChat / QQ main window to the foreground using PowerShell + user32. */
+/** Brings a running WeChat / QQ main window to the foreground using PowerShell + user32 (works even when hidden to tray). */
 function focusPlatformWindow(platform: 'wechat' | 'qq'): Promise<boolean> {
   return new Promise((resolvePromise) => {
     if (process.platform !== 'win32') { resolvePromise(false); return; }
@@ -77,26 +78,61 @@ function focusPlatformWindow(platform: 'wechat' | 'qq'): Promise<boolean> {
     const script = [
       'Add-Type @"',
       'using System;',
+      'using System.Text;',
       'using System.Runtime.InteropServices;',
       'public class SfWinFocus {',
+      '  public delegate bool EnumProc(IntPtr h, IntPtr l);',
+      '  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);',
+      '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);',
+      '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);',
+      '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);',
+      '  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);',
+      '  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int nCmdShow);',
       '  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);',
-      '  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);',
-      '  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);',
       '  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);',
+      '  [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr hWnd, bool altTab);',
+      '  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L,T,R,B; }',
+      '  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);',
+      '  public static IntPtr Find(uint[] pids, bool qq) {',
+      '    IntPtr best = IntPtr.Zero; long bestArea = 0; string bestTitle = "";',
+      '    EnumWindows((h,l) => {',
+      '      uint p; GetWindowThreadProcessId(h, out p); bool matchPid = false;',
+      '      foreach (var x in pids) if (x == p) { matchPid = true; break; }',
+      '      if (!matchPid) return true;',
+      '      var c = new StringBuilder(256); GetClassName(h, c, 256); string cls = c.ToString();',
+      '      var t = new StringBuilder(256); GetWindowText(h, t, 256); string title = t.ToString();',
+      '      if (title.Length == 0) return true;',
+      '      bool clsOk = qq ? cls == "Chrome_WidgetWin_1" : (cls.Contains("Qt") && cls.Contains("QWindowIcon"));',
+      '      if (!clsOk) return true;',
+      '      RECT r; GetWindowRect(h, out r);',
+      '      long w = r.R - r.L, hh = r.B - r.T; if (w <= 0 || hh <= 0) return true;',
+      '      long area = w * hh;',
+      '      if (area > bestArea) { bestArea = area; best = h; bestTitle = title; }',
+      '      return true;',
+      '    }, IntPtr.Zero);',
+      '    return best;',
+      '  }',
+      '  public static string Focus(uint[] pids, bool qq) {',
+      '    IntPtr h = Find(pids, qq);',
+      '    if (h == IntPtr.Zero) return "NO_WINDOW";',
+      '    ShowWindow(h, 9);',
+      '    BringWindowToTop(h);',
+      '    SwitchToThisWindow(h, true);',
+      '    SetForegroundWindow(h);',
+      '    return "FOCUSED " + h;',
+      '  }',
       '}',
       '"@',
-      `$p = Get-Process -Name ${names} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1`,
-      'if ($null -eq $p) { Write-Output "NO_WINDOW"; exit 0 }',
-      '$h = $p.MainWindowHandle',
-      'if ([SfWinFocus]::IsIconic($h)) { [SfWinFocus]::ShowWindowAsync($h, 9) | Out-Null }',
-      '[SfWinFocus]::BringWindowToTop($h) | Out-Null',
-      '[SfWinFocus]::SetForegroundWindow($h) | Out-Null',
-      'Write-Output "FOCUSED"',
+      `$procs = Get-Process -Name ${names} -ErrorAction SilentlyContinue`,
+      'if ($null -eq $procs) { Write-Output "NO_WINDOW"; exit 0 }',
+      '$ids = [uint32[]]@($procs | ForEach-Object { [uint32]$_.Id })',
+      `$h = [SfWinFocus]::Focus($ids, ${platform === 'qq' ? '$true' : '$false'})`,
+      'Write-Output $h',
     ].join('\n');
     const encoded = Buffer.from(script, 'utf16le').toString('base64');
     const psExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     try {
-      execFile(psExe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { timeout: 6000, windowsHide: true }, (err, stdout) => {
+      execFile(psExe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { timeout: 8000, windowsHide: true }, (err, stdout) => {
         if (err) { resolvePromise(false); return; }
         resolvePromise(String(stdout).includes('FOCUSED'));
       });
@@ -274,15 +310,19 @@ export async function initIpc(): Promise<void> {
     }
   });
 
-  /** Copy a sticker as image to the clipboard and bring WeChat / QQ to the foreground so the user can press Ctrl+V. */
+  /** Copy a sticker to the clipboard (animated-GIF friendly) and bring WeChat / QQ to the foreground so the user can press Ctrl+V. */
   ipcMain.handle('platform:send', async (_e, stickerId: string, platform: 'wechat' | 'qq'): Promise<SendToPlatformResult> => {
     const label = platform === 'wechat' ? '微信' : 'QQ';
     const s = stickerService.getStickerById(stickerId);
     if (!s || !existsSync(s.filePath)) return { ok: false, error: '表情包文件不存在' };
     try {
-      const image = await loadClipboardImage(s.filePath);
-      if (!image) return { ok: false, error: '该表情格式无法放入剪贴板' };
-      clipboard.writeImage(image);
+      // Prefer native file-list + HTML clipboard so animated GIF stays animated when pasted into QQ / WeChat.
+      const copiedAsFile = await copyStickerFileToChatClipboard(s.filePath);
+      if (!copiedAsFile) {
+        const image = await loadClipboardImage(s.filePath);
+        if (!image) return { ok: false, error: '该表情格式无法放入剪贴板' };
+        clipboard.writeImage(image);
+      }
       stickerService.recordUsage([stickerId]);
       saveDb();
       const focused = await focusPlatformWindow(platform);
@@ -290,8 +330,8 @@ export async function initIpc(): Promise<void> {
         ok: true,
         focused,
         note: focused
-          ? `已复制到剪贴板并切换到${label}，在聊天框按 Ctrl+V 粘贴发送`
-          : `已复制到剪贴板。未检测到运行中的${label}窗口，请打开${label}后在聊天框按 Ctrl+V 粘贴`,
+          ? `已复制到剪贴板并切换到${label}：在聊天框按 Ctrl+V 粘贴（动图保持动画），右键图片可「添加到表情」`
+          : `已复制到剪贴板。请打开${label}，在聊天框按 Ctrl+V 粘贴（动图保持动画），右键图片可「添加到表情」`,
       };
     } catch (err: any) {
       return { ok: false, error: err?.message || '发送失败' };

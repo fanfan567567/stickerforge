@@ -34,7 +34,7 @@ export function resolveExportTargets(): Record<ExportPreset, ExportTargetInfo> {
       isPlatformFolder: true,
       detected: true,
       mode: 'wechat4',
-      note: '本机微信 4.x 的真实收藏表情原文件目录（business\\emoticon\\Persist）。导出会按微信加密格式同时写入 Persist 原图和 Thumb 缩略图，不会写入软件自建文件夹。',
+      note: '本机微信 4.x 的真实收藏表情原文件目录（business\\emoticon\\Persist），导出会按微信加密格式写入 Persist 原文件和 Thumb 缩略图；仅原文件备份，微信表情面板不会自动新增。',
     };
   } else if (wxOld) {
     wechatTarget = {
@@ -67,7 +67,7 @@ export function resolveExportTargets(): Record<ExportPreset, ExportTargetInfo> {
       isPlatformFolder: true,
       detected: true,
       mode: 'qq-personal',
-      note: '本机 QQ 的真实收藏表情原文件目录（nt_qq\\nt_data\\Emoji\\personal_emoji\\Ori）。导出会按 QQ 的规则写入 MD5 命名的原图，并在同级 Thumb 文件夹生成同名 PNG 缩略图。若 QQ 表情面板没有立即刷新，请重启 QQ。',
+      note: '本机 QQ 的真实收藏表情原文件目录（personal_emoji\\Ori），导出会写入 MD5 原文件和同级 Thumb 缩略图；仅原文件备份，QQ 收藏列表由账号管理，不会自动新增。',
     };
   } else {
     qqTarget = {

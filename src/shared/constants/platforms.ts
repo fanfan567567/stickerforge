@@ -58,7 +58,7 @@ export const EXPORT_PRESETS: Record<ExportPreset, ExportPresetMeta> = {
   wechat: {
     id: 'wechat',
     displayName: '微信',
-    description: '动图转 GIF、静态转 PNG，写入本机微信真实收藏表情目录（4.x 按 Persist/Thumb 加密格式写入）',
+    description: 'GIF/PNG，写入本机微信加密原文件目录（仅原文件备份，不会自动新增到微信表情面板）',
     animatedFormat: 'gif',
     staticFormat: 'png',
     maxDimension: 0,
@@ -67,7 +67,7 @@ export const EXPORT_PRESETS: Record<ExportPreset, ExportPresetMeta> = {
   qq: {
     id: 'qq',
     displayName: 'QQ 收藏表情',
-    description: '动图转 GIF、静态转 PNG，写入本机 QQ 真实收藏表情目录 personal_emoji\\Ori，并生成 Thumb 缩略图',
+    description: 'GIF/PNG，按 QQ 规则写入本机 personal_emoji\\Ori（仅原文件备份，不会自动新增到 QQ 收藏）',
     animatedFormat: 'gif',
     staticFormat: 'png',
     maxDimension: 0,
