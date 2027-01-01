@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Typography, Card, Select, Slider, Button, Space, Tag, Descriptions, message } from 'antd';
 import { FolderOpenOutlined, ReloadOutlined, InfoCircleOutlined } from '@ant-design/icons';
-import { PLATFORM_META, PLATFORM_ORDER, EXPORT_PRESETS, EXPORT_PRESET_ORDER } from '@shared/constants/platforms';
+import { PLATFORM_META, PLATFORM_ORDER } from '@shared/constants/platforms';
 import type { ExportPreset, ExportTargetInfo } from '@shared/types/platform';
 import { useUiStore } from '../stores/ui-store';
 import { formatBytes, formatLabel } from '../utils/format';
@@ -38,7 +38,6 @@ const SettingsPage: React.FC = () => {
     );
   }
 
-  const currentTarget = exportTargets[settings.defaultExportPreset];
   const wechatTarget = exportTargets.wechat;
   const qqTarget = exportTargets.qq;
 
@@ -51,7 +50,7 @@ const SettingsPage: React.FC = () => {
 
       <div className="page-body settings-scroll">
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
-          <Card title="导入与导出">
+          <Card title="导入与发送">
             <div className="setting-row">
               <div>
                 <div className="setting-label">默认导入平台</div>
@@ -64,41 +63,13 @@ const SettingsPage: React.FC = () => {
                 options={PLATFORM_ORDER.map(p => ({ value: p, label: PLATFORM_META[p].displayName }))}
               />
             </div>
-
             <div className="setting-row">
               <div>
-                <div className="setting-label">默认导出方案</div>
-                <div className="setting-desc">导出窗口默认选中的目标平台</div>
-              </div>
-              <Select
-                style={{ width: 220 }}
-                value={settings.defaultExportPreset}
-                onChange={v => patch({ defaultExportPreset: v })}
-                options={EXPORT_PRESET_ORDER.map(p => ({ value: p, label: EXPORT_PRESETS[p].displayName }))}
-              />
-            </div>
-
-            <div className="setting-row">
-              <div style={{ minWidth: 0 }}>
-                <div className="setting-label">
-                  默认导出位置
-                  {currentTarget?.isPlatformFolder && <Tag color="green" style={{ marginLeft: 8 }}>本机真实平台目录</Tag>}
+                <div className="setting-label">发送与收藏</div>
+                <div className="setting-desc">
+                  已移除「导出 / 发送到文件夹」功能。现在在表情库勾选一个或多个表情后，可直接用「发送到微信 / 发送到 QQ」批量发到当前聊天；也可用「批量添加到表情」通过 QQ 自带的批量导入一次性加入收藏表情。
                 </div>
-                <div className="setting-desc" style={{ wordBreak: 'break-all' }}>
-                  {currentTarget?.path || '正在读取本机平台表情文件夹...'}
-                </div>
-                {currentTarget?.isPlatformFolder && (
-                  <div className="setting-desc">文件导出到平台原文件目录仅用于备份；要在微信 / QQ 中直接使用，请勾选一个或多个表情后点「发送到微信 / QQ」，软件会逐个自动粘贴并回车发送到当前聊天，发送后右键图片「添加到表情」即可收藏。</div>
-                )}
               </div>
-              <Space>
-                <Button
-                  onClick={() => currentTarget?.path && window.api.openPath(currentTarget.path)}
-                  disabled={!currentTarget?.path}
-                >
-                  打开文件夹
-                </Button>
-              </Space>
             </div>
           </Card>
 
@@ -120,7 +91,7 @@ const SettingsPage: React.FC = () => {
             <div className="setting-row">
               <div>
                 <div className="setting-label">JPEG 质量：{settings.jpegQuality}</div>
-                <div className="setting-desc">用于 JPG 静态表情导出</div>
+                <div className="setting-desc">用于 JPG 静态表情转换</div>
               </div>
               <Slider
                 style={{ width: 260 }}
@@ -133,7 +104,8 @@ const SettingsPage: React.FC = () => {
             </div>
           </Card>
 
-          <Card title="本机平台表情文件夹">
+          <Card title="本机微信 / QQ 收藏表情文件夹（仅用于自动检测导入）">
+            <div className="setting-desc" style={{ marginBottom: 8 }}>这些是客户端真实保存收藏表情原文件的目录；软件只读取它们来导入表情库，不会向这里导出或发送文件。</div>
             <Descriptions column={1} size="small">
               <Descriptions.Item label="微信">
                 <Space wrap>
@@ -183,9 +155,9 @@ const SettingsPage: React.FC = () => {
 
           <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
             <Descriptions column={1} size="small">
-              <Descriptions.Item label="版本">v{appInfo?.version || '1.6.0'}</Descriptions.Item>
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.7.0'}</Descriptions.Item>
               <Descriptions.Item label="功能">
-                表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 格式转换 / 微信·QQ·Telegram·Discord 规格导出
+                表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 格式转换 / 批量直发微信·QQ / 批量添加到 QQ 收藏表情
               </Descriptions.Item>
               <Descriptions.Item label="支持格式">GIF · PNG · APNG · WebP · JPG · BMP · TIFF · AVIF</Descriptions.Item>
               <Descriptions.Item label="数据存储">所有表情包和数据库仅保存在本机，不联网、不上传</Descriptions.Item>

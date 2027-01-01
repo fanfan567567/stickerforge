@@ -11,6 +11,7 @@ const api = {
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   openPath: (target: string) => ipcRenderer.invoke('app:open-path', target),
   showItem: (target: string) => ipcRenderer.invoke('app:show-item', target),
+  copyText: (text: string) => ipcRenderer.invoke('app:copy-text', text),
 
   // Window
   windowMinimize: () => ipcRenderer.invoke('window:minimize'),
@@ -66,6 +67,8 @@ const api = {
     ipcRenderer.invoke('platform:send', stickerId, platform),
   sendStickersBatch: (stickerIds: string[], platform: 'wechat' | 'qq', autoSend = true) =>
     ipcRenderer.invoke('platform:send-batch', stickerIds, platform, autoSend),
+  stageBatchImport: (stickerIds: string[], platform: 'qq' | 'wechat' = 'qq') =>
+    ipcRenderer.invoke('platform:stage-batch-import', stickerIds, platform),
 
   // Dialogs / filesystem bridge
   openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),

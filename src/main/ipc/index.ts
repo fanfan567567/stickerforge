@@ -12,14 +12,14 @@ import { ensureDirs, PATHS } from '../utils/paths';
 import { sanitizeExportDir } from '../utils/export-dir';
 import { copyStickerFileToChatClipboard } from '../utils/chat-clipboard';
 import { pasteIntoChat } from '../utils/chat-input';
-import { existsSync, readFileSync, copyFileSync, mkdirSync } from 'fs';
+import { existsSync, readFileSync, copyFileSync, mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
 import { execFile } from 'child_process';
 import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
-import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult } from '@shared/types/platform';
+import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult, BatchImportStageResult } from '@shared/types/platform';
 import type { ConvertRequest } from '@shared/types/ipc';
 import type { Database } from 'sql.js';
 
@@ -237,6 +237,11 @@ export async function initIpc(): Promise<void> {
     if (target && existsSync(target)) shell.showItemInFolder(target);
   });
 
+  ipcMain.handle('app:copy-text', (_e, text: string) => {
+    clipboard.writeText(String(text || ''));
+    return true;
+  });
+
   // --- Window controls ---
   const winOf = (e: Electron.IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender);
   ipcMain.handle('window:minimize', (e) => { winOf(e)?.minimize(); });
@@ -445,6 +450,70 @@ export async function initIpc(): Promise<void> {
     } finally {
       batchSending = false;
     }
+  });
+
+  /**
+   * "批量添加到表情": stages the selected stickers in a temporary folder (NOT an export/backup folder)
+   * so the user can feed them to QQ's own official "批量导入表情包" in one go. The folder path is also
+   * copied to the clipboard; nothing is written into QQ's encrypted database.
+   */
+  ipcMain.handle('platform:stage-batch-import', (_e, rawIds: string[], platform: 'qq' | 'wechat' = 'qq'): BatchImportStageResult => {
+    const ids = Array.from(new Set(Array.isArray(rawIds) ? rawIds : [])).filter(Boolean);
+    if (platform !== 'qq') {
+      return {
+        ok: false,
+        error: '微信电脑版没有批量导入收藏表情的入口；请先用「发送到微信」批量发到聊天，再逐个右键图片选「添加到表情」',
+        platform,
+        folderPath: '',
+        count: 0,
+        skipped: 0,
+        copiedToClipboard: false,
+      };
+    }
+    if (ids.length === 0) {
+      return { ok: false, error: '请先选择要添加的表情包', platform, folderPath: '', count: 0, skipped: 0, copiedToClipboard: false };
+    }
+    const folderPath = join(app.getPath('temp'), 'StickerForge-QQ批量导入');
+    try {
+      if (existsSync(folderPath)) rmSync(folderPath, { recursive: true, force: true });
+      mkdirSync(folderPath, { recursive: true });
+    } catch (err: any) {
+      return { ok: false, error: `无法创建临时中转文件夹：${err?.message || '未知错误'}`, platform, folderPath, count: 0, skipped: 0, copiedToClipboard: false };
+    }
+    let count = 0;
+    let skipped = 0;
+    const usedNames = new Set<string>();
+    for (const id of ids) {
+      const s = stickerService.getStickerById(id);
+      if (!s || !existsSync(s.filePath)) { skipped++; continue; }
+      try {
+        const extMatch = s.filePath.match(/\.[^.\\/]+$/);
+        const ext = (extMatch ? extMatch[0] : '.png').toLowerCase();
+        const base = String(s.name || 'sticker').replace(/[\\/:*?"<>|\r\n\t]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || 'sticker';
+        let filename = `${base}${ext}`;
+        let n = 2;
+        while (usedNames.has(filename.toLowerCase())) filename = `${base}_${n++}${ext}`;
+        usedNames.add(filename.toLowerCase());
+        copyFileSync(s.filePath, join(folderPath, filename));
+        count++;
+      } catch {
+        skipped++;
+      }
+    }
+    let copiedToClipboard = false;
+    try {
+      clipboard.writeText(folderPath);
+      copiedToClipboard = true;
+    } catch { /* clipboard is best-effort */ }
+    return {
+      ok: count > 0,
+      error: count === 0 ? '选中的表情包文件都不存在，无法准备批量导入' : undefined,
+      platform,
+      folderPath,
+      count,
+      skipped,
+      copiedToClipboard,
+    };
   });
 
   ipcMain.handle('stickers:collections', (_e, stickerId: string) => {

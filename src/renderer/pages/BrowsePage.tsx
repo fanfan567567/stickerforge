@@ -12,8 +12,8 @@ import {
 import {
   PlusOutlined,
   SearchOutlined,
-  ExportOutlined,
   DeleteOutlined,
+  SmileOutlined,
   AppstoreOutlined as GridIcon,
   UnorderedListOutlined as ListIcon,
   CheckSquareOutlined,
@@ -27,8 +27,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import StickerGrid from '../components/sticker/StickerGrid';
 import StickerDetailModal from '../components/sticker/StickerDetailModal';
 import ImportModal from '../components/modals/ImportModal';
-import ExportModal from '../components/modals/ExportModal';
 import BatchSendModal from '../components/modals/BatchSendModal';
+import BatchAddModal from '../components/modals/BatchAddModal';
 import { useStickerStore } from '../stores/sticker-store';
 import { useUiStore } from '../stores/ui-store';
 import { useCollectionStore } from '../stores/collection-store';
@@ -50,7 +50,7 @@ const BrowsePage: React.FC = () => {
 
   const [tags, setTags] = useState<TagType[]>([]);
   const [importOpen, setImportOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
+  const [batchAddOpen, setBatchAddOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [pendingPaths, setPendingPaths] = useState<string[]>([]);
   const [dragOver, setDragOver] = useState(false);
@@ -138,9 +138,6 @@ const BrowsePage: React.FC = () => {
           <AntButton type="primary" icon={<PlusOutlined />} onClick={() => openImport()}>
             导入表情包
           </AntButton>
-          <AntButton icon={<ExportOutlined />} disabled={selectedIds.length === 0} onClick={() => setExportOpen(true)}>
-            导出 {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
-          </AntButton>
           <AntButton
             icon={<WechatOutlined />}
             disabled={selectedIds.length === 0}
@@ -156,6 +153,14 @@ const BrowsePage: React.FC = () => {
             title={selectedIds.length === 0 ? '请先勾选要发送的表情' : `把选中的 ${selectedIds.length} 个表情直接批量发送到 QQ 当前聊天（不走文件）`}
           >
             发送到 QQ{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
+          </AntButton>
+          <AntButton
+            icon={<SmileOutlined />}
+            disabled={selectedIds.length === 0}
+            onClick={() => setBatchAddOpen(true)}
+            title={selectedIds.length === 0 ? '请先勾选要添加的表情' : `把选中的 ${selectedIds.length} 个表情批量添加到 QQ 收藏表情`}
+          >
+            批量添加到表情{selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
           </AntButton>
           {collectionId ? (
             <AntButton icon={<CloseCircleOutlined />} disabled={selectedIds.length === 0} onClick={handleRemoveFromCollection}>
@@ -260,13 +265,17 @@ const BrowsePage: React.FC = () => {
         onClose={() => setImportOpen(false)}
         onImported={() => refresh()}
       />
-      <ExportModal open={exportOpen} stickerIds={selectedIds} onClose={() => setExportOpen(false)} />
       <BatchSendModal
         open={batchPlatform !== null}
         platform={batchPlatform || 'qq'}
         stickerIds={selectedIds}
         onClose={() => setBatchPlatform(null)}
         onDone={() => void refresh()}
+      />
+      <BatchAddModal
+        open={batchAddOpen}
+        stickerIds={selectedIds}
+        onClose={() => setBatchAddOpen(false)}
       />
       <StickerDetailModal
         stickerId={detailId}

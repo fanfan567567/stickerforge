@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Input, Descriptions, Button, Space, Select, Popconfirm, Tag, message, Typography } from 'antd';
 import {
   CopyOutlined,
-  SaveOutlined,
   FolderOpenOutlined,
   DeleteOutlined,
   CheckOutlined,
@@ -141,13 +140,6 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
     void useStickerStore.getState().refresh();
   };
 
-  const handleSaveAs = async () => {
-    if (!sticker) return;
-    const res = await window.api.saveStickerAs(sticker.id);
-    if (res.ok) message.success('已另存为文件');
-    else if (!res.canceled) message.error(res.error || '保存失败');
-  };
-
   const handleDelete = async () => {
     if (!sticker) return;
     await deleteStickers([sticker.id]);
@@ -259,7 +251,6 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
                 发送到 QQ
               </Button>
               <Button icon={<CopyOutlined />} onClick={handleCopy}>复制图片</Button>
-              <Button icon={<SaveOutlined />} onClick={handleSaveAs}>另存为</Button>
               <Button icon={<FolderOpenOutlined />} onClick={() => window.api.revealSticker(sticker.id)}>
                 打开位置
               </Button>

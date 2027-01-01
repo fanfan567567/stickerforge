@@ -169,3 +169,15 @@ export interface BatchSendProgressEvent {
   ok: boolean;
   error?: string;
 }
+
+/** Result of preparing a temporary folder for QQ's built-in batch emoji import. */
+export interface BatchImportStageResult {
+  ok: boolean;
+  error?: string;
+  platform: 'qq' | 'wechat';
+  /** Temporary staging folder (not an export/backup folder) */
+  folderPath: string;
+  count: number;
+  skipped: number;
+  copiedToClipboard: boolean;
+}
