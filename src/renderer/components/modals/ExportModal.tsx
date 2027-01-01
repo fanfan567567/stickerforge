@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Radio, Button, Input, Progress, Alert, Typography, Tag, Space, message, Tooltip } from 'antd';
-import { FolderOpenOutlined, ExportOutlined, CheckCircleOutlined } from '@ant-design/icons';
-import { EXPORT_PRESETS, EXPORT_PRESET_ORDER } from '@shared/constants/platforms';
+import { FolderOpenOutlined, ExportOutlined, CheckCircleOutlined, RollbackOutlined } from '@ant-design/icons';
+import { EXPORT_PRESETS, EXPORT_PRESET_ORDER, EXPORT_PRESET_FOLDERS } from '@shared/constants/platforms';
 import type { ExportPreset, ExportSummary } from '@shared/types/platform';
 import type { ExportProgressEvent } from '@shared/types/ipc';
 import { useUiStore } from '../../stores/ui-store';
@@ -12,13 +12,20 @@ interface Props {
   stickerIds: string[];
 }
 
+function joinPath(base: string, child: string): string {
+  if (!base) return '';
+  const sep = base.includes('\\') ? '\\' : '/';
+  return `${base.replace(/[\\/]+$/, '')}${sep}${child}`;
+}
+
 const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
   const settings = useUiStore(s => s.settings);
   const appInfo = useUiStore(s => s.appInfo);
   const updateSettings = useUiStore(s => s.updateSettings);
 
   const [preset, setPreset] = useState<ExportPreset>('generic');
-  const [outputDir, setOutputDir] = useState('');
+  // Empty = use the default folder for the chosen preset under the app's exports directory.
+  const [customDir, setCustomDir] = useState('');
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ExportProgressEvent | null>(null);
   const [summary, setSummary] = useState<ExportSummary | null>(null);
@@ -26,7 +33,7 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
   useEffect(() => {
     if (!open) return;
     setPreset(settings?.defaultExportPreset || 'generic');
-    setOutputDir(settings?.lastExportDir || appInfo?.exportsPath || '');
+    setCustomDir(settings?.lastExportDir || '');
     setRunning(false);
     setProgress(null);
     setSummary(null);
@@ -38,16 +45,19 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
     return () => off();
   }, [open]);
 
+  const defaultDir = useMemo(() => {
+    if (!appInfo?.exportsPath) return '';
+    return joinPath(appInfo.exportsPath, EXPORT_PRESET_FOLDERS[preset] || '导出');
+  }, [appInfo, preset]);
+
+  const outputDir = customDir || defaultDir;
+
   const pickDir = async () => {
     const dir = await window.api.openFolderDialog(outputDir || undefined);
-    if (dir) setOutputDir(dir);
+    if (dir) setCustomDir(dir);
   };
 
   const handleExport = async () => {
-    if (!outputDir.trim()) {
-      message.warning('请先选择导出目录');
-      return;
-    }
     setRunning(true);
     setSummary(null);
     setProgress({ current: 0, total: stickerIds.length });
@@ -59,7 +69,15 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
       });
       setSummary(result);
       if (preset !== settings?.defaultExportPreset) void updateSettings({ defaultExportPreset: preset });
-      if (result.failed === 0) message.success(`已导出 ${result.exported} 个文件`);
+      if (result.exported > 0) {
+        if (result.failed === 0) {
+          message.success({ content: `已导出 ${result.exported} 个文件到：${result.outputDir}`, duration: 5 });
+        } else {
+          message.warning(`已导出 ${result.exported} 个，失败 ${result.failed} 个，位置：${result.outputDir}`);
+        }
+      } else if (result.failed > 0) {
+        message.error(`导出失败：${result.failed} 个文件未能写入，请检查导出文件夹权限`);
+      }
     } catch (err: any) {
       message.error(err?.message || '导出失败');
     } finally {
@@ -69,7 +87,7 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
 
   const percent = useMemo(() => {
     if (!progress || !progress.total) return 0;
-    return Math.round((progress.current / progress.total) * 100);
+    return Math.min(100, Math.round((progress.current / progress.total) * 100));
   }, [progress]);
 
   const problems = summary?.items.filter(i => !i.ok || i.message) || [];
@@ -109,8 +127,19 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
       <div className="modal-section">
         <Typography.Text strong>2. 导出到</Typography.Text>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <Input value={outputDir} onChange={e => setOutputDir(e.target.value)} placeholder="选择导出目录" disabled={running} />
+          <Input
+            value={outputDir}
+            onChange={e => setCustomDir(e.target.value)}
+            placeholder="默认导出文件夹（导出时自动创建）"
+            disabled={running}
+          />
           <Button icon={<FolderOpenOutlined />} onClick={pickDir} disabled={running}>浏览</Button>
+          <Tooltip title="恢复默认导出文件夹（按平台自动分文件夹）">
+            <Button icon={<RollbackOutlined />} onClick={() => setCustomDir('')} disabled={running || !customDir} />
+          </Tooltip>
+        </div>
+        <div className="modal-hint">
+          默认导出到软件的导出文件夹下按平台自动创建的子文件夹（{EXPORT_PRESET_FOLDERS[preset]}）；文件夹不存在时会自动创建，导出后可直接点「打开导出文件夹」查看。
         </div>
       </div>
 
@@ -138,7 +167,7 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
           }
           description={
             <div>
-              <div style={{ marginBottom: 6, wordBreak: 'break-all' }}>目录：{summary.outputDir}</div>
+              <div style={{ marginBottom: 6, wordBreak: 'break-all' }}>文件夹：{summary.outputDir}</div>
               {problems.length > 0 && (
                 <div className="import-errors">
                   {problems.slice(0, 6).map((p, i) => (
@@ -147,14 +176,27 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
                   {problems.length > 6 && <div>... 还有 {problems.length - 6} 条</div>}
                 </div>
               )}
-              <Button
-                size="small"
-                icon={<FolderOpenOutlined />}
-                style={{ marginTop: 8 }}
-                onClick={() => window.api.openPath(summary.outputDir)}
-              >
-                打开导出文件夹
-              </Button>
+              <Space style={{ marginTop: 8 }}>
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<FolderOpenOutlined />}
+                  onClick={() => window.api.openPath(summary.outputDir)}
+                >
+                  打开导出文件夹
+                </Button>
+                <Button
+                  size="small"
+                  icon={<FolderOpenOutlined />}
+                  onClick={() => {
+                    const firstOut = summary.items.find(i => i.ok && i.outputPath)?.outputPath;
+                    if (firstOut) void window.api.showItem(firstOut);
+                    else void window.api.openPath(summary.outputDir);
+                  }}
+                >
+                  定位到文件
+                </Button>
+              </Space>
             </div>
           }
         />
@@ -166,13 +208,13 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
         ) : (
           <Button onClick={onClose}>关闭</Button>
         )}
-        <Tooltip title={!outputDir ? '请先选择导出目录' : ''}>
+        <Tooltip title={stickerIds.length === 0 ? '请先选择表情包' : ''}>
           <Button
             type="primary"
             icon={<ExportOutlined />}
             onClick={handleExport}
             loading={running}
-            disabled={!outputDir || stickerIds.length === 0}
+            disabled={stickerIds.length === 0}
           >
             {summary ? '再导出一次' : `导出 ${stickerIds.length} 个`}
           </Button>

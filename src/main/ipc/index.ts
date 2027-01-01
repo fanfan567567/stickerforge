@@ -15,6 +15,7 @@ import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
 import type { ExportRequest, SendToPlatformResult } from '@shared/types/platform';
+import { EXPORT_PRESET_FOLDERS } from '@shared/constants/platforms';
 import type { ConvertRequest } from '@shared/types/ipc';
 import type { Database } from 'sql.js';
 
@@ -143,6 +144,17 @@ export async function initIpc(): Promise<void> {
     }
     stmt.free();
   } catch { /* keep defaults */ }
+
+  // One-time migration (v1.2.1): older versions auto-saved every export dir into `lastExportDir`,
+  // which could point at an obscure/deleted folder. Reset it so exports default to the app's own
+  // exports directory (sub-folder per preset). Missing folders are also ignored on every launch.
+  if (!appSettings.exportDirMigrated) {
+    appSettings = { ...appSettings, lastExportDir: '', exportDirMigrated: true };
+    persistSettings();
+  } else if (appSettings.lastExportDir && !existsSync(appSettings.lastExportDir)) {
+    appSettings = { ...appSettings, lastExportDir: '' };
+    persistSettings();
+  }
 
   // --- Custom protocol: sticker://thumb/<id> and sticker://media/<id> ---
   protocol.handle('sticker', (request) => {
@@ -361,11 +373,18 @@ export async function initIpc(): Promise<void> {
   });
 
   ipcMain.handle('export:start', async (_e, req: ExportRequest) => {
-    const summary = await exportService.export(req);
-    if (req.outputDir) {
-      appSettings = { ...appSettings, lastExportDir: req.outputDir };
-      persistSettings();
+    const preset = req.preset || 'generic';
+    let outputDir = (req.outputDir || '').trim();
+    if (!outputDir) {
+      // No directory chosen: export into the app's own exports folder, one sub-folder per preset.
+      outputDir = join(PATHS.exports, EXPORT_PRESET_FOLDERS[preset] || '导出');
     }
+    try {
+      if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true });
+    } catch (err: any) {
+      throw new Error(`无法创建导出文件夹：${outputDir}（${err?.message || '未知错误'}）`);
+    }
+    const summary = await exportService.export({ ...req, preset, outputDir });
     try {
       const exportedIds = (summary.items || [])
         .filter((it: any) => it.ok && !it.skipped && it.stickerId)

@@ -26,6 +26,11 @@ const SettingsPage: React.FC = () => {
     if (dir) await patch({ lastExportDir: dir });
   };
 
+  const resetExportDir = async () => {
+    await patch({ lastExportDir: '' });
+    message.success('已恢复默认导出文件夹');
+  };
+
   if (!settings) {
     return (
       <div className="page">
@@ -75,9 +80,19 @@ const SettingsPage: React.FC = () => {
             <div className="setting-row">
               <div>
                 <div className="setting-label">默认导出目录</div>
-                <div className="setting-desc">{settings.lastExportDir || appInfo?.exportsPath || '-'}</div>
+                <div className="setting-desc">
+                  {settings.lastExportDir
+                    ? settings.lastExportDir
+                    : `${appInfo?.exportsPath || '-'}（默认：按平台自动创建子文件夹）`}
+                </div>
               </div>
-              <Button icon={<FolderOpenOutlined />} onClick={pickExportDir}>更改</Button>
+              <Space>
+                <Button onClick={() => appInfo && window.api.openPath(appInfo.exportsPath)}>打开导出文件夹</Button>
+                {settings.lastExportDir && (
+                  <Button icon={<ReloadOutlined />} onClick={resetExportDir}>恢复默认</Button>
+                )}
+                <Button icon={<FolderOpenOutlined />} onClick={pickExportDir}>更改</Button>
+              </Space>
             </div>
           </Card>
 
@@ -120,8 +135,8 @@ const SettingsPage: React.FC = () => {
                   <Button size="small" icon={<FolderOpenOutlined />} onClick={() => appInfo && window.api.openPath(appInfo.dataPath)}>打开</Button>
                 </Space>
               </Descriptions.Item>
-              <Descriptions.Item label="导出目录">
-                <Space>
+              <Descriptions.Item label="默认导出目录">
+                <Space wrap>
                   <span className="mono">{appInfo?.exportsPath || '-'}</span>
                   <Button size="small" icon={<FolderOpenOutlined />} onClick={() => appInfo && window.api.openPath(appInfo.exportsPath)}>打开</Button>
                 </Space>
@@ -141,7 +156,7 @@ const SettingsPage: React.FC = () => {
 
           <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
             <Descriptions column={1} size="small">
-              <Descriptions.Item label="版本">v{appInfo?.version || '1.1.0'}</Descriptions.Item>
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.2.1'}</Descriptions.Item>
               <Descriptions.Item label="功能">
                 表情包导入 / 分类 / 标签 / 格式转换 / 微信·QQ·Telegram·Discord 规格导出
               </Descriptions.Item>

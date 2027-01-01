@@ -85,3 +85,11 @@ export const EXPORT_PRESETS: Record<ExportPreset, ExportPresetMeta> = {
 };
 
 export const EXPORT_PRESET_ORDER: ExportPreset[] = ['generic', 'wechat', 'telegram', 'discord'];
+
+/** Sub-folder name created under the default exports directory for each preset. */
+export const EXPORT_PRESET_FOLDERS: Record<ExportPreset, string> = {
+  generic: '通用原图',
+  wechat: '微信QQ表情',
+  telegram: 'Telegram贴纸',
+  discord: 'Discord贴纸',
+};
