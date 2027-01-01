@@ -59,8 +59,8 @@ export const PLATFORM_FILTER_OPTIONS = [
 ];
 
 export const SORT_OPTIONS = [
-  { value: 'usage', label: '按使用次数' },
   { value: 'recent', label: '最近导入' },
+  { value: 'usage', label: '按使用次数' },
   { value: 'oldest', label: '最早导入' },
   { value: 'name', label: '按名称' },
   { value: 'size', label: '按文件大小' },

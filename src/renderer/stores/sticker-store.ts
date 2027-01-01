@@ -35,7 +35,7 @@ export const useStickerStore = create<StickerState>((set, get) => ({
   loading: false,
   loadingMore: false,
   selectedIds: [],
-  filter: { sortBy: 'usage' },
+  filter: { sortBy: 'recent' },
   query: '',
   revision: 0,
 
@@ -86,7 +86,7 @@ export const useStickerStore = create<StickerState>((set, get) => ({
   },
 
   resetFilters: () => {
-    set({ filter: { sortBy: get().filter.sortBy || 'usage' }, query: '' });
+    set({ filter: { sortBy: get().filter.sortBy || 'recent' }, query: '' });
     void get().fetchStickers(true);
   },
 

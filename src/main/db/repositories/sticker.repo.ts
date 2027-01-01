@@ -150,18 +150,18 @@ export class StickerRepository {
 
   private buildOrderBy(sortBy?: string): string {
     switch (sortBy) {
-      case 'recent':
-        return 'ORDER BY created_at DESC, id DESC';
+      case 'usage':
+        return 'ORDER BY usage_count DESC, last_used_at DESC, created_at DESC, id DESC';
       case 'oldest':
         return 'ORDER BY created_at ASC, id ASC';
       case 'name':
         return 'ORDER BY name COLLATE NOCASE ASC, id ASC';
       case 'size':
         return 'ORDER BY file_size DESC, id DESC';
-      case 'usage':
+      case 'recent':
       default:
-        // Default: most-used stickers first, then most recently used / newest
-        return 'ORDER BY usage_count DESC, last_used_at DESC, created_at DESC, id DESC';
+        // Default: newly imported stickers first, then newest by id
+        return 'ORDER BY created_at DESC, id DESC';
     }
   }
 

@@ -249,7 +249,7 @@ const BrowsePage: React.FC = () => {
             </AntButton>
           )}
           <AntSelect
-            value={filter.sortBy || 'usage'}
+            value={filter.sortBy || 'recent'}
             options={SORT_OPTIONS}
             onChange={v => setFilter({ sortBy: v as any })}
             style={{ width: 132 }}

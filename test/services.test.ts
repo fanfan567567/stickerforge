@@ -237,21 +237,21 @@ describe('services end-to-end', () => {
     expect(res.sizeAfter).toBeGreaterThan(0);
   });
 
-  it('tracks usage counts and sorts by usage by default', async () => {
+  it('shows newly imported stickers first by default and sorts by usage when requested', async () => {
     stickerService.recordUsage([importedIds[2]]);
     stickerService.recordUsage([importedIds[2], importedIds[1]]);
-    const byUsage = stickerService.getStickers({ offset: 0, limit: 10 });
+    const byDefault = stickerService.getStickers({ offset: 0, limit: 10 });
+    const recent = stickerService.getStickers({ offset: 0, limit: 10, sortBy: 'recent' });
+    expect(recent.items).toHaveLength(4);
+    expect(byDefault.items.map(s => s.id)).toEqual(recent.items.map(s => s.id));
+
+    const byUsage = stickerService.getStickers({ offset: 0, limit: 10, sortBy: 'usage' });
     expect(byUsage.items[0].id).toBe(importedIds[2]);
     expect(byUsage.items[0].usageCount).toBe(2);
     expect(byUsage.items[0].lastUsedAt).toBeTruthy();
     expect(byUsage.items[1].id).toBe(importedIds[1]);
     expect(byUsage.items[1].usageCount).toBe(1);
     expect(byUsage.items[3].usageCount).toBe(0);
-
-    const explicit = stickerService.getStickers({ offset: 0, limit: 10, sortBy: 'usage' });
-    expect(explicit.items[0].id).toBe(importedIds[2]);
-    const recent = stickerService.getStickers({ offset: 0, limit: 10, sortBy: 'recent' });
-    expect(recent.items).toHaveLength(4);
     saveDb();
   });
 
