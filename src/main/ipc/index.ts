@@ -20,7 +20,7 @@ import { pathToFileURL } from 'url';
 import { execFile } from 'child_process';
 import { v7 as uuidv7 } from 'uuid';
 import type { AppSettings } from '@shared/types/settings';
-import { DEFAULT_SETTINGS } from '@shared/types/settings';
+import { DEFAULT_SETTINGS, normalizeThemeId } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
 import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult, BatchImportStageResult, BatchAutoFavoriteResult } from '@shared/types/platform';
 import type { ConvertRequest, StickerImageData, CreateStickerResult } from '@shared/types/ipc';
@@ -185,7 +185,7 @@ export async function initIpc(): Promise<void> {
     const stmt = db.prepare("SELECT value FROM settings WHERE key = 'settings'");
     if (stmt.step()) {
       const val = JSON.parse(stmt.getAsObject().value as string);
-      appSettings = { ...DEFAULT_SETTINGS, ...val };
+      appSettings = { ...DEFAULT_SETTINGS, ...val, theme: normalizeThemeId(val?.theme) };
     }
     stmt.free();
   } catch { /* keep defaults */ }
@@ -873,6 +873,9 @@ export async function initIpc(): Promise<void> {
     let next = partial || {};
     if (Object.prototype.hasOwnProperty.call(next, 'lastExportDir')) {
       next = { ...next, lastExportDir: sanitizeExportDir(next.lastExportDir, PATHS.exports) };
+    }
+    if (Object.prototype.hasOwnProperty.call(next, 'theme')) {
+      next = { ...next, theme: normalizeThemeId((next as any).theme) };
     }
     appSettings = { ...appSettings, ...next };
     persistSettings();

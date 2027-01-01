@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Typography, Card, Select, Slider, Button, Space, Tag, Descriptions, message } from 'antd';
-import { FolderOpenOutlined, ReloadOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { FolderOpenOutlined, ReloadOutlined, InfoCircleOutlined, CheckCircleFilled, BgColorsOutlined } from '@ant-design/icons';
 import { PLATFORM_META, PLATFORM_ORDER } from '@shared/constants/platforms';
+import { normalizeThemeId } from '@shared/types/settings';
 import type { ExportPreset, ExportTargetInfo } from '@shared/types/platform';
 import { useUiStore } from '../stores/ui-store';
 import { formatBytes, formatLabel } from '../utils/format';
+import { UI_THEMES } from '../theme';
 
 const SettingsPage: React.FC = () => {
   const { appInfo, settings, updateSettings, init } = useUiStore();
@@ -50,6 +52,73 @@ const SettingsPage: React.FC = () => {
 
       <div className="page-body settings-scroll">
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Card
+            title={<span><BgColorsOutlined style={{ marginRight: 6 }} />界面风格 · 5 种流行设计</span>}
+            extra={<Tag color="blue">点击卡片立即切换</Tag>}
+          >
+            <div className="setting-desc" style={{ marginBottom: 10 }}>
+              参考 Apple Liquid Glass、Stripe / Linear、Notion / Google、Apple Bento Grid 与 Gumroad 新粗野主义等大站常用风格，整套界面（背景、卡片、按钮、弹窗、侧边栏）会即时换肤并记住选择。标题栏右侧的小圆点也可以快速切换。
+            </div>
+            <div className="theme-grid">
+              {UI_THEMES.map(t => {
+                const active = normalizeThemeId(settings.theme) === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`theme-card${active ? ' is-active' : ''}`}
+                    onClick={() => patch({ theme: t.id })}
+                    aria-pressed={active}
+                  >
+                    <div className="theme-card__preview" style={{ background: t.preview.appBg }}>
+                      <div className="theme-card__preview-side" style={{ background: t.preview.panel, borderRight: `1px solid ${t.preview.border}` }}>
+                        <div className="theme-card__preview-pill" style={{ background: t.preview.accent, width: '82%' }} />
+                        <div className="theme-card__preview-pill" style={{ background: t.preview.text, opacity: 0.32, width: '68%' }} />
+                        <div className="theme-card__preview-pill" style={{ background: t.preview.text, opacity: 0.32, width: '74%' }} />
+                        <div className="theme-card__preview-pill" style={{ background: t.preview.text, opacity: 0.32, width: '56%' }} />
+                      </div>
+                      <div className="theme-card__preview-main">
+                        <div className="theme-card__preview-bar" style={{ background: t.preview.text, opacity: 0.55 }} />
+                        <div className="theme-card__preview-tiles">
+                          {[t.preview.card, t.preview.tile, t.preview.card].map((bg, i) => (
+                            <div
+                              key={i}
+                              className="theme-card__preview-tile"
+                              style={{
+                                background: bg,
+                                border: t.id === 'brutal' ? '1.5px solid #111111' : `1px solid ${t.preview.border}`,
+                                boxShadow: t.id === 'brutal' ? '2px 2px 0 #111111' : t.id === 'glass' ? '0 4px 10px rgba(0,0,0,0.18)' : 'none',
+                                backdropFilter: t.id === 'glass' ? 'blur(6px)' : undefined,
+                              }}
+                            >
+                              <span
+                                className="theme-card__preview-dot"
+                                style={{
+                                  background: i === 1 ? t.preview.accent : t.preview.accent2,
+                                  opacity: t.id === 'brutal' ? 1 : 0.85,
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="theme-card__head">
+                      <span className="theme-card__name">{t.name}</span>
+                      <span className="theme-card__en">{t.en}</span>
+                    </div>
+                    <div className="theme-card__tagline">{t.tagline}</div>
+                    <div className="theme-card__desc">{t.description}</div>
+                    <div className="theme-card__head" style={{ alignItems: 'center' }}>
+                      <span className="theme-card__source">灵感：{t.inspiredBy}</span>
+                      {active && <span className="theme-card__active-badge"><CheckCircleFilled />使用中</span>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+
           <Card title="导入与发送">
             <div className="setting-row">
               <div>
@@ -155,7 +224,7 @@ const SettingsPage: React.FC = () => {
 
           <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
             <Descriptions column={1} size="small">
-              <Descriptions.Item label="版本">v{appInfo?.version || '1.10.1'}</Descriptions.Item>
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.11.0'}</Descriptions.Item>
               <Descriptions.Item label="功能">
                 表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 制作表情（配字、纯文字斗图）/ 格式转换 / 批量直发微信·QQ / 批量添加到 QQ 收藏表情（支持实验性一键自动添加）
               </Descriptions.Item>

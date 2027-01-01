@@ -10,11 +10,16 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useCollectionStore } from '../../stores/collection-store';
+import { useUiStore } from '../../stores/ui-store';
+import { normalizeThemeId } from '@shared/types/settings';
+import { getThemeMeta } from '../../theme';
 
 const Sidebar: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { collections, fetchCollections } = useCollectionStore();
+  const rawTheme = useUiStore(s => s.settings?.theme);
+  const menuTheme = getThemeMeta(normalizeThemeId(rawTheme)).isDark ? 'dark' : 'light';
 
   useEffect(() => {
     void fetchCollections();
@@ -51,7 +56,7 @@ const Sidebar: React.FC = () => {
           items={items}
           onClick={({ key }) => navigate(key)}
           style={{ background: 'transparent', borderRight: 0 }}
-          theme="dark"
+          theme={menuTheme}
         />
       </div>
 
@@ -64,7 +69,7 @@ const Sidebar: React.FC = () => {
             items={shortcuts}
             onClick={({ key }) => navigate(key)}
             style={{ background: 'transparent', borderRight: 0 }}
-            theme="dark"
+            theme={menuTheme}
           />
         </div>
       )}
@@ -78,7 +83,7 @@ const Sidebar: React.FC = () => {
           items={[{ key: '/settings', icon: <SettingOutlined />, label: '设置' }]}
           onClick={({ key }) => navigate(key)}
           style={{ background: 'transparent', borderRight: 0 }}
-          theme="dark"
+          theme={menuTheme}
         />
         <div className="app-sidebar__hint">
           <ThunderboltOutlined style={{ marginRight: 6 }} />

@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useStickerStore } from '../stores/sticker-store';
+import { useUiStore } from '../stores/ui-store';
 import { thumbUrl } from '../utils/format';
 import type { Sticker } from '@shared/types/sticker';
 
@@ -115,6 +116,7 @@ const CreatePage: React.FC = () => {
   const [memeName, setMemeName] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const themeId = useUiStore(s => s.settings?.theme);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -213,9 +215,9 @@ const CreatePage: React.FC = () => {
       if (!sourceImg) {
         canvas.width = OUT_SIZE;
         canvas.height = OUT_SIZE;
-        ctx.fillStyle = '#1b1b22';
-        ctx.fillRect(0, 0, OUT_SIZE, OUT_SIZE);
-        ctx.fillStyle = '#6f6f80';
+        // Keep the canvas transparent so the theme checkerboard shows through; theme-aware hint text.
+        const css = getComputedStyle(document.documentElement);
+        ctx.fillStyle = css.getPropertyValue('--text-muted').trim() || '#6f6f80';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = '20px "Microsoft YaHei", sans-serif';
@@ -300,7 +302,7 @@ const CreatePage: React.FC = () => {
     }
   }, [
     mode, sourceImg, squareCrop, grayscale, topText, bottomText, centerText,
-    fontSize, fontFamily, textColor, strokeOn, strokeColor, bgColor, transparentBg,
+    fontSize, fontFamily, textColor, strokeOn, strokeColor, bgColor, transparentBg, themeId,
   ]);
 
   const canSave = mode === 'image' ? !!sourceImg : centerText.trim().length > 0;

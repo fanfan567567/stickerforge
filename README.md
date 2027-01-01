@@ -16,6 +16,32 @@
 
 ![制作表情-纯文字表情](docs/screenshot-creator-text.jpg)
 
+## v1.11.0 新增：5 种流行 UI 风格自由切换
+
+- 新增 5 套完整界面皮肤，全部取自大网站 / 设计系统常见风格：
+  1. **极光暗夜 Aurora**：深空底色 + 紫/青极光渐变、渐变主按钮与柔光描边（Stripe / Linear / Vercel 暗色官网风格）。
+  2. **毛玻璃 Liquid Glass**：彩色弥散背景 + 半透明磨砂侧边栏、卡片与弹窗，大圆角、细亮边（Apple Liquid Glass / Windows 11 Acrylic 风格）。
+  3. **极简白 Minimal**：近白画布、1px 细边框、克制蓝点缀与极淡阴影，更专注内容（Notion / Google / Stripe Dashboard 风格）。
+  4. **便当盒 Bento**：暖米色底 + 彩色大圆角卡片分格排列，活泼但整洁（Apple / Samsung / Google 便当盒布局风格）。
+  5. **新粗野 Neo-Brutal**：粗黑描边、偏移硬阴影、亮黄标题栏与粉/黄撞色按钮，个性十足（Gumroad / Figma 新粗野主义风格）。
+- 切换方式：
+  - 设置页顶部「界面风格 · 5 种流行设计」卡片，带每组风格的迷你预览图，点击即可整套即时换肤。
+  - 标题栏右侧「风格」5 个彩色小圆点，随时一键切换。
+- 全部页面（表情库、导入弹窗、制作表情、格式转换、合集、设置、提示弹窗与下拉菜单）都接入主题变量与 Ant Design 主题令牌；选择会保存到本机设置，下次打开自动沿用。
+- 兼容旧版设置：旧设置里的 `dark` 自动映射到「极光暗夜」，`light` 映射到「极简白」。
+
+![设置页：5 种流行界面风格选择](docs/screenshot-theme-picker.jpg)
+
+![极光暗夜](docs/screenshot-theme-aurora.jpg)
+
+![毛玻璃](docs/screenshot-theme-glass.jpg)
+
+![极简白](docs/screenshot-theme-minimal.jpg)
+
+![便当盒](docs/screenshot-theme-bento.jpg)
+
+![新粗野](docs/screenshot-theme-brutal.jpg)
+
 ## v1.10.1 新增：微信一键自动添加到收藏 + QQ 一键收藏修复
 
 - 「批量添加到表情」弹窗改为平台切换：**QQ 收藏 / 微信收藏**。

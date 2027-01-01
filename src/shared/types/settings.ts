@@ -1,8 +1,28 @@
 import type { ImageFormat, PlatformType } from './sticker';
 import type { ExportPreset } from './platform';
 
+/**
+ * Five UI styles inspired by patterns used across popular large websites / design systems:
+ *  - aurora  : dark aurora gradients (Stripe / Linear / Vercel style hero glow)
+ *  - glass   : frosted glass layers (Apple Liquid Glass / Windows 11 Acrylic)
+ *  - minimal : clean light minimalism (Notion / Google Workspace / Stripe Dashboard)
+ *  - bento   : warm bento-box tiles (Apple / Samsung / Google feature bento)
+ *  - brutal  : neo-brutalist bold borders & hard shadows (Gumroad / Figma style)
+ */
+export const UI_THEME_IDS = ['aurora', 'glass', 'minimal', 'bento', 'brutal'] as const;
+export type UiThemeId = typeof UI_THEME_IDS[number];
+
+/** Legacy values ('dark' / 'light' / unknown) are mapped onto the new five themes. */
+export function normalizeThemeId(value: unknown): UiThemeId {
+  if (value === 'light') return 'minimal';
+  if (typeof value === 'string' && (UI_THEME_IDS as readonly string[]).includes(value)) {
+    return value as UiThemeId;
+  }
+  return 'aurora';
+}
+
 export interface AppSettings {
-  theme: 'dark' | 'light';
+  theme: UiThemeId;
   defaultExportPreset: ExportPreset;
   jpegQuality: number;
   webpQuality: number;
@@ -13,7 +33,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'dark',
+  theme: 'aurora',
   defaultExportPreset: 'generic',
   jpegQuality: 85,
   webpQuality: 80,

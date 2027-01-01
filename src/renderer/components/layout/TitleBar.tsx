@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { normalizeThemeId } from '@shared/types/settings';
+import { useUiStore } from '../../stores/ui-store';
+import { UI_THEMES, getThemeMeta } from '../../theme';
 
 const TitleBar: React.FC = () => {
   const [maximized, setMaximized] = useState(false);
+  const settings = useUiStore(s => s.settings);
+  const updateSettings = useUiStore(s => s.updateSettings);
+  const currentTheme = normalizeThemeId(settings?.theme);
+  const currentMeta = getThemeMeta(currentTheme);
 
   useEffect(() => {
     let alive = true;
@@ -10,6 +17,15 @@ const TitleBar: React.FC = () => {
     return () => { alive = false; off(); };
   }, []);
 
+  const switchTheme = async (id: typeof currentTheme) => {
+    if (id === currentTheme) return;
+    try {
+      await updateSettings({ theme: id });
+    } catch (err) {
+      console.error('switch theme failed', err);
+    }
+  };
+
   return (
     <div className="app-titlebar" onDoubleClick={() => window.api.windowToggleMaximize()}>
       <div className="app-titlebar__brand">
@@ -17,6 +33,26 @@ const TitleBar: React.FC = () => {
         <span className="app-titlebar__title">StickerForge</span>
         <span className="app-titlebar__subtitle">表情包工坊</span>
       </div>
+
+      <div
+        className="theme-quick-switch"
+        onDoubleClick={e => e.stopPropagation()}
+        title={`当前界面风格：${currentMeta.name}（${currentMeta.tagline}）`}
+      >
+        <span className="theme-quick-switch__label">风格</span>
+        {UI_THEMES.map(t => (
+          <button
+            key={t.id}
+            type="button"
+            className={`theme-swatch${currentTheme === t.id ? ' is-active' : ''}`}
+            style={{ background: `linear-gradient(135deg, ${t.swatches[2]} 0%, ${t.swatches[2]} 48%, ${t.swatches[3]} 52%, ${t.swatches[3]} 100%)` }}
+            title={`${t.name} · ${t.tagline}`}
+            aria-label={`切换到${t.name}风格`}
+            onClick={() => switchTheme(t.id)}
+          />
+        ))}
+      </div>
+
       <div className="app-titlebar__controls" onDoubleClick={e => e.stopPropagation()}>
         <button className="app-titlebar__btn" onClick={() => window.api.windowMinimize()} title="最小化">
           <span style={{ fontSize: 11 }}>─</span>
