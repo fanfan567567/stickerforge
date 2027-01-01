@@ -58,6 +58,7 @@ interface StickerForgeAPI {
   sendStickersBatch: (stickerIds: string[], platform: 'wechat' | 'qq', autoSend?: boolean) => Promise<BatchSendResult>;
   stageBatchImport: (stickerIds: string[], platform?: 'qq' | 'wechat') => Promise<BatchImportStageResult>;
   autoFavoriteQQ: (stickerIds: string[]) => Promise<BatchAutoFavoriteResult>;
+  autoFavoriteWeChat: (stickerIds: string[]) => Promise<BatchAutoFavoriteResult>;
 
   openFileDialog: () => Promise<string[] | null>;
   openFolderDialog: (defaultPath?: string) => Promise<string | null>;

@@ -186,7 +186,7 @@ export interface BatchImportStageResult {
 export interface BatchAutoFavoriteResult {
   ok: boolean;
   error?: string;
-  platform: 'qq';
+  platform: 'qq' | 'wechat';
   /** Number of stickers the user selected */
   requested: number;
   /** Number of stickers actually accepted by QQ */

@@ -13,6 +13,7 @@ import { sanitizeExportDir } from '../utils/export-dir';
 import { copyStickerFileToChatClipboard } from '../utils/chat-clipboard';
 import { pasteIntoChat } from '../utils/chat-input';
 import { runQqAutoFavorite } from '../utils/qq-auto-favorite';
+import { runWechatAutoFavorite } from '../utils/wechat-auto-favorite';
 import { existsSync, readFileSync, copyFileSync, mkdirSync, rmSync, writeFileSync, unlinkSync } from 'fs';
 import { join, extname } from 'path';
 import { pathToFileURL } from 'url';
@@ -551,7 +552,7 @@ export async function initIpc(): Promise<void> {
         ? `已自动添加 ${auto.added} 个到 QQ 收藏表情；QQ 提示收藏表情空间不足（本次最多只能添加 ${auto.capacityAllowed || auto.added} 张），还有 ${Math.max(0, auto.requested - auto.added)} 个未添加。请先在 QQ 收藏表情面板右键删除旧表情，再回来批量添加。`
         : `已自动把 ${auto.added} 个表情添加到 QQ 收藏表情`;
     } else if (auto.capacityLimited) {
-      note = 'QQ 提示收藏表情空间不足，本次没有添加。请先在 QQ 收藏表情面板右键删除旧表情（非 SVIP 收藏上限约 500 张）后再试。';
+      note = 'QQ 提示收藏表情数量已达上限，本次没有添加。请先在 QQ 收藏表情面板右键删除旧表情（非 SVIP 收藏上限约 500 张）后再试。';
     }
     return {
       ok: auto.ok,
@@ -563,6 +564,74 @@ export async function initIpc(): Promise<void> {
       capacityAllowed: auto.capacityAllowed,
       note,
     };
+  });
+
+  /**
+   * WeChat 4.x only shows 添加到表情 on messages it recognizes as stickers (GIF). Convert every
+   * selected sticker to a GIF in a temp folder so the WeChat auto-favorite script can send them
+   * into the current chat and use that menu item for each one.
+   */
+  async function stageWechatFavoriteGifs(ids: string[]): Promise<{ folderPath: string; files: string[] }> {
+    const folderPath = join(app.getPath('temp'), `StickerForge-微信自动收藏-${Date.now().toString(36)}`);
+    mkdirSync(folderPath, { recursive: true });
+    const files: string[] = [];
+    const usedNames = new Set<string>();
+    for (const id of ids) {
+      const s = stickerService.getStickerById(id);
+      if (!s || !existsSync(s.filePath)) continue;
+      try {
+        const ext = extname(s.filePath).toLowerCase();
+        const base = String(s.name || 'sticker').replace(/[\\/:*?"<>|\r\n\t]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || 'sticker';
+        let filename = `${base}.gif`;
+        let n = 2;
+        while (usedNames.has(filename.toLowerCase())) filename = `${base}_${n++}.gif`;
+        usedNames.add(filename.toLowerCase());
+        const outPath = join(folderPath, filename);
+        if (ext === '.gif') {
+          copyFileSync(s.filePath, outPath);
+        } else {
+          const sharp = (await import('sharp')).default;
+          await sharp(s.filePath, { animated: false }).gif().toFile(outPath);
+        }
+        files.push(outPath);
+      } catch { /* skip unreadable / unconvertible */ }
+    }
+    return { folderPath, files };
+  }
+
+  /** One-key favorite for WeChat: sends each selected sticker as GIF to the current chat, then right-click → 添加到表情. */
+  ipcMain.handle('platform:auto-favorite-wechat', async (_e, rawIds: string[]): Promise<BatchAutoFavoriteResult> => {
+    const ids = Array.from(new Set(Array.isArray(rawIds) ? rawIds : [])).filter(Boolean);
+    const base = { platform: 'wechat' as const, requested: ids.length, added: 0, capacityLimited: false, capacityAllowed: 0 };
+    if (ids.length === 0) {
+      return { ...base, ok: false, error: '请先选择要添加的表情包' };
+    }
+    let folderPath = '';
+    try {
+      const staged = await stageWechatFavoriteGifs(ids);
+      folderPath = staged.folderPath;
+      if (staged.files.length === 0) {
+        return { ...base, ok: false, error: '选中的表情包文件都不存在或无法转换，无法准备批量添加' };
+      }
+      const auto = await runWechatAutoFavorite(staged.files);
+      const note = auto.ok
+        ? `已把 ${auto.added} 个表情发送到当前微信聊天并自动添加到微信收藏${auto.failed > 0 ? `；${auto.failed} 个未成功` : ''}`
+        : undefined;
+      return {
+        ...base,
+        ok: auto.ok,
+        error: auto.ok ? undefined : (auto.error || '自动添加到微信收藏失败'),
+        requested: auto.requested || ids.length,
+        added: auto.added,
+        capacityLimited: auto.capacityLimited,
+        capacityAllowed: 0,
+        note,
+      };
+    } catch (err: any) {
+      return { ...base, ok: false, error: err?.message || '自动添加到微信收藏失败' };
+    } finally {
+      if (folderPath) { try { rmSync(folderPath, { recursive: true, force: true }); } catch { /* ignore */ } }
+    }
   });
 
   // --- Sticker creator (制作表情) ---

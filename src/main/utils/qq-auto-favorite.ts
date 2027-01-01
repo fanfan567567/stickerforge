@@ -193,25 +193,51 @@ if ($requested -eq 0) {
     $plusX = $L + 357
     $plusY = $T + $H - 485
 
-    # Open emoji panel -> favorites tab (收藏)
-    [SfQqAuto]::Click($smileyX, $smileyY)
-    Start-Sleep -Milliseconds 750
-    [SfQqAuto]::Click($heartX, $heartY)
-    Start-Sleep -Milliseconds 500
+    # Open emoji panel -> favorites tab (收藏) -> "+" tile -> QQ native image picker.
+    # If QQ is sitting on the message list with no chat selected (right pane shows only the QQ logo),
+    # the toolbar doesn't exist; click the first conversation once and retry.
+    $opened = $false
+    $dlg = [IntPtr]::Zero
+    for ($openTry = 0; $openTry -lt 2 -and -not $opened; $openTry++) {
+      if ($openTry -eq 1) {
+        [SfQqAuto]::Click($L + 150, $T + 120)
+        Start-Sleep -Milliseconds 1500
+      }
+      [SfQqAuto]::Click($smileyX, $smileyY)
+      Start-Sleep -Milliseconds 800
+      [SfQqAuto]::Click($heartX, $heartY)
+      Start-Sleep -Milliseconds 550
+      [SfQqAuto]::Click($plusX, $plusY)
+      for ($i = 0; $i -lt 18; $i++) {
+        Start-Sleep -Milliseconds 220
+        $dlg = [SfQqAuto]::FindPicker()
+        if ($dlg -ne [IntPtr]::Zero) { $opened = $true; break }
+      }
+      if (-not $opened) {
+        [SfQqAuto]::Key(0x1B)
+        Start-Sleep -Milliseconds 300
+      }
+    }
+    if (-not $opened) { throw 'NO_DIALOG' }
+    Start-Sleep -Milliseconds 300
 
     $attempt = @($allFiles)
     $retryUsed = $false
+    $firstPass = $true
     while ($true) {
-      # Click the "+" tile in favorites tab -> QQ native image picker dialog
-      [SfQqAuto]::Click($plusX, $plusY)
-      $dlg = [IntPtr]::Zero
-      for ($i = 0; $i -lt 16; $i++) {
-        Start-Sleep -Milliseconds 220
-        $dlg = [SfQqAuto]::FindPicker()
-        if ($dlg -ne [IntPtr]::Zero) { break }
+      if (-not $firstPass) {
+        # Retry pass (quota prompt was dismissed): reopen the picker via "+".
+        [SfQqAuto]::Click($plusX, $plusY)
+        $dlg = [IntPtr]::Zero
+        for ($i = 0; $i -lt 18; $i++) {
+          Start-Sleep -Milliseconds 220
+          $dlg = [SfQqAuto]::FindPicker()
+          if ($dlg -ne [IntPtr]::Zero) { break }
+        }
+        if ($dlg -eq [IntPtr]::Zero) { throw 'NO_DIALOG' }
+        Start-Sleep -Milliseconds 300
       }
-      if ($dlg -eq [IntPtr]::Zero) { throw 'NO_DIALOG' }
-      Start-Sleep -Milliseconds 300
+      $firstPass = $false
 
       $quoted = (@($attempt | ForEach-Object { '"' + $_ + '"' }) -join ' ')
       [System.Windows.Forms.Clipboard]::SetText($quoted)
@@ -241,11 +267,11 @@ if ($requested -eq 0) {
       $lines = @(Get-OcrLines $ShotPath)
       $capLine = ''
       foreach ($ln in $lines) {
-        if ($ln -match '空间不足' -or $ln -match '收藏.{0,4}不足' -or $ln -match '清理后' -or $ln -match '表情已达') { $capLine = $ln; break }
+        if ($ln -match '空间不足' -or $ln -match '收藏.{0,4}不足' -or $ln -match '清理后' -or $ln -match '数量已达上限' -or $ln -match '表情.{0,6}上限' -or $ln -match '上限.{0,10}SVIP' -or $ln -match '提升至\d+') { $capLine = $ln; break }
       }
       if ($capLine -ne '') {
         $capacityLimited = $true
-        $capacityMessage = (($lines | Where-Object { $_ -match '收藏|空间|张|SVIP|上传|选择' }) -join ' ')
+        $capacityMessage = (($lines | Where-Object { $_ -match '收藏|空间|张|SVIP|上传|选择|上限' }) -join ' ')
         $m = [regex]::Match($capLine, '至(\d+)张以内')
         if (-not $m.Success) {
           foreach ($ln in $lines) {
@@ -266,6 +292,9 @@ if ($requested -eq 0) {
           $attempt = @($attempt | Select-Object -First $capacityAllowed)
           continue
         }
+        # Make sure the quota prompt is gone before returning (Esc also closes the emoji panel).
+        [SfQqAuto]::Key(0x1B)
+        Start-Sleep -Milliseconds 400
         break
       } else {
         # No quota prompt after the picker closed: QQ accepted the whole batch.
@@ -296,7 +325,7 @@ Write-Output ($outObj | ConvertTo-Json -Compress)
 function errorMessageFor(code: string): string {
   switch (code) {
     case 'NO_QQ_WINDOW': return '没有找到运行中的 QQ，请先打开并登录 QQ';
-    case 'NO_DIALOG': return '未能自动打开 QQ 的收藏表情导入窗口：请确认 QQ 已打开任意聊天窗口，且没有其他弹窗遮挡后重试';
+    case 'NO_DIALOG': return '未能自动打开 QQ 的收藏表情导入窗口：已尝试自动打开第一个聊天仍未成功，请确认 QQ 窗口能正常点击（必要时先重启 QQ），且没有其他弹窗遮挡后重试';
     case 'DIALOG_NOT_CLOSED': return 'QQ 文件选择框没有自动关闭，请手动检查 QQ 窗口后重试';
     case 'EMPTY_LIST': return '没有可添加的表情文件';
     default: return code || '自动添加到 QQ 收藏失败';

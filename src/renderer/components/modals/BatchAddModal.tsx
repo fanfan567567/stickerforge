@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Alert, Button, Space, Typography, Tag, message } from 'antd';
+import { Modal, Alert, Button, Space, Typography, Tag, Segmented, message } from 'antd';
 import {
   CopyOutlined, FolderOpenOutlined, SmileOutlined, CheckCircleOutlined,
-  ThunderboltOutlined, LoadingOutlined,
+  ThunderboltOutlined, LoadingOutlined, WechatOutlined, QqOutlined,
 } from '@ant-design/icons';
 import type { BatchImportStageResult, BatchAutoFavoriteResult } from '@shared/types/platform';
 
@@ -12,14 +12,17 @@ interface Props {
   onClose: () => void;
 }
 
+type AddPlatform = 'qq' | 'wechat';
+
 /**
  * "批量添加到表情":
- *  - Experimental one-click mode: the app drives QQ's own 表情 → ♡收藏 → ＋ file picker and
- *    feeds the selected files in one go (verified on QQ 9.9.x Windows).
- *  - Manual fallback: stages files in a temporary folder and guides the user through the same
- *    native entry if they prefer to click themselves.
+ *  - QQ: drive QQ's own 表情 → ♡收藏 → ＋ file picker (verified on QQ 9.9.x Windows), with a
+ *    manual 3-step fallback using a temp staging folder.
+ *  - WeChat: send the selected stickers as GIFs to the current chat, then automatically
+ *    right-click each one → 添加到表情 (WeChat PC has no local-file import entry).
  */
 const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
+  const [platform, setPlatform] = useState<AddPlatform>('qq');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<BatchImportStageResult | null>(null);
   const [autoLoading, setAutoLoading] = useState(false);
@@ -49,32 +52,50 @@ const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
 
   useEffect(() => {
     if (open) {
+      setPlatform('qq');
       setAutoResult(null);
       setAutoLoading(false);
       void stage();
     }
   }, [open]);
 
+  const switchPlatform = (value: AddPlatform) => {
+    if (autoLoading) return;
+    setPlatform(value);
+    setAutoResult(null);
+  };
+
   const autoAdd = async () => {
     if (stickerIds.length === 0 || autoLoading) return;
     setAutoLoading(true);
     setAutoResult(null);
     try {
-      const res = await window.api.autoFavoriteQQ(stickerIds);
+      const res = platform === 'qq'
+        ? await window.api.autoFavoriteQQ(stickerIds)
+        : await window.api.autoFavoriteWeChat(stickerIds);
       setAutoResult(res);
       if (res.ok) {
-        message.success(res.capacityLimited
-          ? `已自动添加 ${res.added} 个（QQ 收藏空间不足，其余未添加）`
-          : `已自动添加 ${res.added} 个到 QQ 收藏表情`);
-      } else if (res.capacityLimited) {
+        if (platform === 'qq') {
+          message.success(res.capacityLimited
+            ? `已自动添加 ${res.added} 个（QQ 收藏空间不足，其余未添加）`
+            : `已自动添加 ${res.added} 个到 QQ 收藏表情`);
+        } else {
+          message.success(`已自动添加 ${res.added} 个到微信收藏`);
+        }
+      } else if (platform === 'qq' && res.capacityLimited) {
         message.warning('QQ 提示收藏表情空间不足，本次未添加');
       } else {
-        message.error(res.error || '自动添加到 QQ 收藏失败');
+        message.error(res.error || (platform === 'qq' ? '自动添加到 QQ 收藏失败' : '自动添加到微信收藏失败'));
       }
     } catch (err: any) {
       setAutoResult({
-        ok: false, error: err?.message || '自动添加到 QQ 收藏失败', platform: 'qq',
-        requested: stickerIds.length, added: 0, capacityLimited: false, capacityAllowed: 0,
+        ok: false,
+        error: err?.message || (platform === 'qq' ? '自动添加到 QQ 收藏失败' : '自动添加到微信收藏失败'),
+        platform,
+        requested: stickerIds.length,
+        added: 0,
+        capacityLimited: false,
+        capacityAllowed: 0,
       });
     } finally {
       setAutoLoading(false);
@@ -91,6 +112,9 @@ const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
     }
   };
 
+  const label = platform === 'qq' ? 'QQ' : '微信';
+  const platformIcon = platform === 'qq' ? <QqOutlined /> : <WechatOutlined />;
+
   return (
     <Modal
       open={open}
@@ -100,36 +124,85 @@ const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
       footer={<Button type="primary" onClick={onClose}>关闭</Button>}
       destroyOnClose
     >
-      {/* One-click experimental automation */}
-      <Alert
-        type="warning"
-        showIcon
-        style={{ marginBottom: 12 }}
-        message="实验性：一键自动添加到 QQ 收藏"
-        description="点击后软件会自动操作 QQ 窗口（😊 表情 → ♡ 收藏 → ＋ 选择文件），过程中请不要动鼠标键盘、不要切换窗口；约 5~20 秒完成。仅支持 Windows QQ 9.9.x。"
-      />
-
-      <Button
-        type="primary"
-        size="large"
-        block
-        icon={autoLoading ? <LoadingOutlined /> : <ThunderboltOutlined />}
-        loading={autoLoading}
-        disabled={stickerIds.length === 0}
-        onClick={() => void autoAdd()}
-        style={{ marginBottom: 12 }}
-      >
-        {autoLoading ? `正在自动添加到 QQ 收藏（${stickerIds.length} 个）…` : `一键自动添加到 QQ 收藏（${stickerIds.length} 个）`}
-      </Button>
-
-      {autoLoading && (
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message="正在自动操作 QQ，请不要动鼠标键盘"
-          description="软件会打开 QQ 表情面板的收藏页，自动在导入窗口里填写这些表情；如果 QQ 提示收藏空间不足，会自动按剩余额度重试并把结果告诉你。"
+      <div style={{ marginBottom: 14 }}>
+        <Segmented<AddPlatform>
+          block
+          value={platform}
+          disabled={autoLoading}
+          onChange={(v) => switchPlatform(v)}
+          options={[
+            { label: <span><QqOutlined /> QQ 收藏</span>, value: 'qq' },
+            { label: <span><WechatOutlined /> 微信收藏</span>, value: 'wechat' },
+          ]}
         />
+      </div>
+
+      {platform === 'qq' ? (
+        <>
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message="一键自动添加到 QQ 收藏（实验性）"
+            description="点击后软件会自动操作 QQ 窗口（😊 表情 → ♡ 收藏 → ＋ 选择文件）；如果 QQ 没打开聊天，会先自动点开第一个会话。过程中请不要动鼠标键盘、不要切换窗口；约 5~20 秒完成。仅支持 Windows QQ 9.9.x。"
+          />
+
+          <Button
+            type="primary"
+            size="large"
+            block
+            icon={autoLoading ? <LoadingOutlined /> : <ThunderboltOutlined />}
+            loading={autoLoading}
+            disabled={stickerIds.length === 0}
+            onClick={() => void autoAdd()}
+            style={{ marginBottom: 12 }}
+          >
+            {autoLoading ? `正在自动添加到 QQ 收藏（${stickerIds.length} 个）…` : `一键自动添加到 QQ 收藏（${stickerIds.length} 个）`}
+          </Button>
+
+          {autoLoading && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message="正在自动操作 QQ，请不要动鼠标键盘"
+              description="软件会打开 QQ 表情面板的收藏页，自动在导入窗口里填写这些表情；如果 QQ 提示收藏空间不足，会自动按剩余额度重试并把结果告诉你。"
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message="一键自动添加到微信收藏（实验性）"
+            description="微信电脑版没有从本地文件直接导入收藏的入口，所以软件会：把选中表情转成 GIF 逐个发到「当前微信聊天」→ 自动右键刚发出的表情 → 点「添加到表情」。请先在微信打开任意聊天窗口（建议用「文件传输助手」），发送过程中不要动鼠标键盘。每个表情约 5 秒，发出的 GIF 会留在聊天记录里。"
+          />
+
+          <Button
+            type="primary"
+            size="large"
+            block
+            icon={autoLoading ? <LoadingOutlined /> : <ThunderboltOutlined />}
+            loading={autoLoading}
+            disabled={stickerIds.length === 0}
+            onClick={() => void autoAdd()}
+            style={{ marginBottom: 12 }}
+          >
+            {autoLoading ? `正在发送并添加到微信收藏（${stickerIds.length} 个）…` : `一键自动添加到微信收藏（${stickerIds.length} 个）`}
+          </Button>
+
+          {autoLoading && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message="正在自动操作微信，请不要动鼠标键盘"
+              description="软件会把每个表情转成 GIF 发到当前聊天，再右键它并点击「添加到表情」；全部完成后会告诉你有多少个已加入收藏。"
+            />
+          )}
+        </>
       )}
 
       {!autoLoading && autoResult && (
@@ -139,8 +212,10 @@ const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
               type="success"
               showIcon
               style={{ marginBottom: 12 }}
-              message={`已自动添加 ${autoResult.added} 个表情到 QQ 收藏`}
-              description="打开 QQ 的 😊 表情 → 底部 ♡ 收藏 即可看到新表情。若某个表情本来就在 QQ 收藏里，QQ 可能不会重复添加。"
+              message={`已自动添加 ${autoResult.added} 个表情到${label}收藏`}
+              description={platform === 'qq'
+                ? '打开 QQ 的 😊 表情 → 底部 ♡ 收藏 即可看到新表情。若某个表情本来就在 QQ 收藏里，QQ 可能不会重复添加。'
+                : `这些表情已先发到当前微信聊天，再加入微信收藏；打开微信的 😊 表情 → 底部 ♡ 图标即可看到。若某个表情本来就在收藏里，微信不会重复添加。${autoResult.requested > autoResult.added ? `本次还有 ${Math.max(0, autoResult.requested - autoResult.added)} 个未成功，可重试。` : ''}`}
             />
           )}
           {autoResult.ok && autoResult.capacityLimited && (
@@ -149,7 +224,7 @@ const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
               showIcon
               style={{ marginBottom: 12 }}
               message={`已添加 ${autoResult.added} 个，还有 ${Math.max(0, autoResult.requested - autoResult.added)} 个未添加`}
-              description={`${autoResult.note || `QQ 提示收藏表情空间不足（本次最多只能添加 ${autoResult.capacityAllowed || autoResult.added} 张）。请先在 QQ 收藏表情面板右键删除旧表情，再回来批量添加。`}（若某个表情本来就在 QQ 收藏里，QQ 也可能不会重复添加）`}
+              description={`${autoResult.note || `收藏表情空间不足（本次最多只能添加 ${autoResult.capacityAllowed || autoResult.added} 张）。请先删除旧表情，再回来批量添加。`}`}
             />
           )}
           {!autoResult.ok && autoResult.capacityLimited && (
@@ -157,8 +232,8 @@ const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
               type="warning"
               showIcon
               style={{ marginBottom: 12 }}
-              message="QQ 收藏表情空间不足，本次没有添加"
-              description={autoResult.error || autoResult.note || '请先在 QQ 收藏表情面板右键删除旧表情（非 SVIP 收藏上限约 500 张）后再试。'}
+              message={`${label}收藏表情空间不足，本次没有添加`}
+              description={autoResult.error || autoResult.note || '请先删除旧收藏表情后再试。'}
             />
           )}
           {!autoResult.ok && !autoResult.capacityLimited && (
@@ -166,22 +241,22 @@ const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
               type="error"
               showIcon
               style={{ marginBottom: 12 }}
-              message="自动添加到 QQ 收藏失败"
-              description={autoResult.error || '请确认 QQ 已登录并打开任意聊天窗口，也可以使用下面的手动方式。'}
+              message={`自动添加到${label}收藏失败`}
+              description={autoResult.error || `请确认${label}已登录并打开任意聊天窗口后重试。`}
             />
           )}
         </>
       )}
 
-      {loading && (
+      {platform === 'qq' && loading && (
         <div className="modal-hint" style={{ padding: '10px 0' }}>正在为 {stickerIds.length} 个表情准备 QQ 批量导入...</div>
       )}
 
-      {!loading && result && !result.ok && (
+      {platform === 'qq' && !loading && result && !result.ok && (
         <Alert type="error" showIcon message="无法准备手动导入文件夹" description={result.error || '请稍后重试'} />
       )}
 
-      {!loading && result?.ok && (
+      {platform === 'qq' && !loading && result?.ok && (
         <>
           <div className="modal-section" style={{ marginTop: 4 }}>
             <Typography.Text strong>手动方式：在 QQ 里按这 3 步操作</Typography.Text>
@@ -209,8 +284,10 @@ const BatchAddModal: React.FC<Props> = ({ open, stickerIds, onClose }) => {
         type="info"
         showIcon
         style={{ marginTop: 4 }}
-        message="微信暂不支持批量导入收藏表情"
-        description="微信电脑版没有批量导入收藏表情的入口：可以先点工具栏「发送到微信」把表情批量发到当前聊天，再在聊天里逐个右键图片 →「添加到表情」。"
+        message={platform === 'qq' ? 'QQ 收藏空间提示' : '微信一键收藏说明'}
+        description={platform === 'qq'
+          ? '非 SVIP 的 QQ 收藏表情上限约 500 张；如果提示空间不足，请先在 QQ 收藏表情面板右键删除旧表情再试。也可以随时重试上面的手动方式。'
+          : '微信版不会导出文件到磁盘，而是把动图/静态图转成 GIF 发到当前聊天再自动右键收藏。若只想把表情发到微信聊天，不加入收藏，请用主界面的「批量发送」。'}
       />
     </Modal>
   );
