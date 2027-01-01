@@ -82,11 +82,10 @@ export class WeChatAdapter extends BasePlatformAdapter {
           if (!entry.isDirectory()) continue;
           if (entry.name.toLowerCase() === 'all_users' || entry.name.toLowerCase() === 'backup') continue;
           const dir = join(root, entry.name);
-          for (const sub of [
-            join('business', 'emoticon'),
-            'CustomEmoticons',
-            join('FileStorage', 'CustomEmotion'),
-          ]) {
+          // WeChat 4.x stores the actual encrypted sticker files under business/emoticon/Persist.
+          const v4Persist = join(dir, 'business', 'emoticon', 'Persist');
+          if (existsSync(v4Persist)) candidates.push(v4Persist);
+          for (const sub of ['CustomEmoticons', join('FileStorage', 'CustomEmotion')]) {
             const p = join(dir, sub);
             if (existsSync(p)) candidates.push(p);
           }
@@ -171,7 +170,9 @@ export class WeChatAdapter extends BasePlatformAdapter {
 
   canHandle(sourcePath: string): boolean {
     const lower = basename(sourcePath).toLowerCase();
-    return lower.includes('wechat') || lower.includes('xwechat') || lower.includes('customemoticons') || lower === 'emoticon';
+    const full = sourcePath.replace(/\\/g, '/').toLowerCase();
+    return lower.includes('wechat') || lower.includes('xwechat') || lower.includes('customemoticons')
+      || lower === 'emoticon' || lower === 'persist' || full.includes('/business/emoticon');
   }
 
   async scan(
@@ -203,7 +204,7 @@ export class WeChatAdapter extends BasePlatformAdapter {
   }
 
   /** Reads kvcomm "code" candidates on disk (used to derive the emoticon AES key). */
-  private collectKvcommCodes(): string[] {
+  private static collectKvcommCodes(): string[] {
     const codes = new Set<string>();
     const scanKvDir = (dir: string) => {
       try {
@@ -239,8 +240,8 @@ export class WeChatAdapter extends BasePlatformAdapter {
   }
 
   /** Derives the emoticon key from kvcomm codes and verifies it against a file header. */
-  private findKey(accountDir: string, sampleFiles: string[]): Buffer | null {
-    const codes = this.collectKvcommCodes();
+  private static findKey(accountDir: string, sampleFiles: string[]): Buffer | null {
+    const codes = WeChatAdapter.collectKvcommCodes();
     if (codes.length === 0) return null;
     const dirName = basename(accountDir);
     const clean = dirName.replace(/_[0-9a-fA-F]{4}$/, '');
@@ -266,6 +267,47 @@ export class WeChatAdapter extends BasePlatformAdapter {
       }
     }
     return null;
+  }
+
+  /**
+   * Resolves the real WeChat 4.x storage directories and AES key for exporting into
+   * `<account>\business\emoticon\Persist` (originals) and `Thumb` (previews).
+   */
+  static resolveV4Target(sourcePath: string): {
+    accountDir: string;
+    emoDir: string;
+    persistDir: string;
+    thumbDir: string;
+    key: Buffer;
+  } | null {
+    try {
+      const resolved = WeChatAdapter.resolveAccount(sourcePath);
+      if (!resolved || !resolved.isV4) return null;
+      const persistDir = join(resolved.emoDir, 'Persist');
+      const thumbDir = join(resolved.emoDir, 'Thumb');
+      if (!existsSync(persistDir)) return null;
+      const samples: string[] = [];
+      const collect = (dir: string, depth: number) => {
+        if (depth > 4 || samples.length >= 3) return;
+        let entries;
+        try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+        for (const e of entries) {
+          if (samples.length >= 3) break;
+          const p = join(dir, e.name);
+          if (e.isDirectory()) collect(p, depth + 1);
+          else if (isHex32(e.name)) {
+            try { if (statSync(p).size >= 32) samples.push(p); } catch { /* ignore */ }
+          }
+        }
+      };
+      collect(persistDir, 0);
+      if (samples.length === 0) return null;
+      const key = WeChatAdapter.findKey(resolved.accountDir, samples);
+      if (!key) return null;
+      return { accountDir: resolved.accountDir, emoDir: resolved.emoDir, persistDir, thumbDir, key };
+    } catch {
+      return null;
+    }
   }
 
   private decryptFile(filePath: string, key: Buffer): Buffer | null {
@@ -346,7 +388,7 @@ export class WeChatAdapter extends BasePlatformAdapter {
     const total = mainEntries.length;
     if (total === 0) return { files: [], skipped: 0 };
 
-    const key = this.findKey(accountDir, mainEntries.map((e) => e.path));
+    const key = WeChatAdapter.findKey(accountDir, mainEntries.map((e) => e.path));
     if (!key) {
       // Encrypted 4.x storage but unable to derive the key (e.g. WeChat never logged in on this PC)
       throw new Error('未能获取微信表情解密密钥：请确认微信已在本机登录过，然后重试');

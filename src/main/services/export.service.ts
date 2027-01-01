@@ -1,9 +1,13 @@
 import type { Database } from 'sql.js';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
+import { createCipheriv, createHash } from 'crypto';
+import sharp from 'sharp';
 import { StickerRepository } from '../db/repositories/sticker.repo';
 import { decodeAutoFromFile } from '../processing/decoder';
 import { encode, outputExtension } from '../processing/encoder';
+import { WeChatAdapter } from '../adapters/wechat.adapter';
+import { isQQPersonalOriDir, isWeChatV4PersistDir } from './export-targets';
 import { EXPORT_PRESETS } from '@shared/constants/platforms';
 import { FORMAT_META } from '@shared/constants/formats';
 import type { ExportRequest, ExportSummary, ExportItemResult } from '@shared/types/platform';
@@ -17,6 +21,15 @@ function sanitizeFilename(name: string): string {
     .slice(0, 60);
   return cleaned || 'sticker';
 }
+
+function encryptWeChat4(buf: Buffer, key: Buffer): Buffer {
+  const cipher = createCipheriv('aes-128-cbc', key, key);
+  return Buffer.concat([cipher.update(buf), cipher.final()]);
+}
+
+type SpecialMode =
+  | { kind: 'qq'; thumbDir: string }
+  | { kind: 'wechat4'; persistDir: string; thumbDir: string; key: Buffer };
 
 export class ExportService {
   private repo: StickerRepository;
@@ -37,11 +50,28 @@ export class ExportService {
     for (const cb of this.progressCallbacks) cb({ current, total, name });
   }
 
+  /** Detects when the export destination is a real platform-native sticker folder. */
+  private resolveSpecialMode(preset: string, outputDir: string): SpecialMode | null {
+    if (preset === 'qq' && isQQPersonalOriDir(outputDir)) {
+      return { kind: 'qq', thumbDir: join(dirname(outputDir), 'Thumb') };
+    }
+    if (preset === 'wechat' && isWeChatV4PersistDir(outputDir)) {
+      const target = WeChatAdapter.resolveV4Target(outputDir);
+      if (!target) {
+        throw new Error('未能获取微信表情加密密钥，无法写入微信真实表情目录：请确认微信已在本机登录过，或在表情详情中点「发送到微信」');
+      }
+      return { kind: 'wechat4', persistDir: target.persistDir, thumbDir: target.thumbDir, key: target.key };
+    }
+    return null;
+  }
+
   async export(req: ExportRequest): Promise<ExportSummary> {
     const preset = EXPORT_PRESETS[req.preset] || EXPORT_PRESETS.generic;
     const outputDir = req.outputDir;
     if (!outputDir) throw new Error('未指定导出目录');
     if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true });
+
+    const special = this.resolveSpecialMode(req.preset, outputDir);
 
     const found = this.repo.findByIds(req.stickerIds);
     const map = new Map(found.map(s => [s.id, s]));
@@ -61,7 +91,7 @@ export class ExportService {
           continue;
         }
 
-        const result = await this.exportOne(sticker, req, outputDir, usedNames);
+        const result = await this.exportOne(sticker, req, outputDir, usedNames, special);
         items.push(result);
         if (result.ok) {
           exported++;
@@ -90,10 +120,10 @@ export class ExportService {
     };
   }
 
-  private uniqueName(base: string, ext: string, used: Set<string>): string {
+  private uniqueName(base: string, ext: string, used: Set<string>, outputDir: string): string {
     let candidate = `${base}${ext}`;
     let n = 2;
-    while (used.has(candidate.toLowerCase())) {
+    while (used.has(candidate.toLowerCase()) || existsSync(join(outputDir, candidate))) {
       candidate = `${base}_${n}${ext}`;
       n++;
     }
@@ -101,11 +131,23 @@ export class ExportService {
     return candidate;
   }
 
+  private async buildThumbnail(buffer: Buffer, size: number): Promise<Buffer | null> {
+    try {
+      return await sharp(buffer, { animated: false })
+        .resize(size, size, { fit: 'inside', withoutEnlargement: true })
+        .png()
+        .toBuffer();
+    } catch {
+      return null;
+    }
+  }
+
   private async exportOne(
     sticker: Sticker,
     req: ExportRequest,
     outputDir: string,
     usedNames: Set<string>,
+    special: SpecialMode | null,
   ): Promise<ExportItemResult> {
     const preset = EXPORT_PRESETS[req.preset] || EXPORT_PRESETS.generic;
     const baseName = sanitizeFilename(sticker.name);
@@ -113,7 +155,7 @@ export class ExportService {
     // 1) Generic / copy original bytes
     if (preset.copyOriginal) {
       const ext = sticker.filePath.match(/\.[^.\\/]+$/)?.[0] || FORMAT_META[sticker.format]?.extension || '.png';
-      const filename = this.uniqueName(baseName, ext, usedNames);
+      const filename = this.uniqueName(baseName, ext, usedNames, outputDir);
       const outputPath = join(outputDir, filename);
       writeFileSync(outputPath, readFileSync(sticker.filePath));
       return { stickerId: sticker.id, name: sticker.name, ok: true, outputPath };
@@ -124,8 +166,6 @@ export class ExportService {
     const animated = sticker.isAnimated && !isTelegram;
     const targetFormat: ImageFormat = animated ? preset.animatedFormat : preset.staticFormat;
     const ext = outputExtension(targetFormat);
-    const filename = this.uniqueName(baseName, ext, usedNames);
-    const outputPath = join(outputDir, filename);
 
     const source = await decodeAutoFromFile(sticker.filePath);
     let maxDim: number | undefined = preset.maxDimension || undefined;
@@ -159,6 +199,43 @@ export class ExportService {
       }
     }
 
+    // 4) QQ NT personal_emoji: MD5-named original + PNG thumbnail in sibling Thumb folder.
+    //    QQ stores all originals (GIF / PNG / JPG) as `<MD5>.jpg`, regardless of real image format.
+    if (special?.kind === 'qq') {
+      const md5 = createHash('md5').update(buffer).digest('hex').toUpperCase();
+      const outputPath = join(outputDir, `${md5}.jpg`);
+      if (existsSync(outputPath)) {
+        return { stickerId: sticker.id, name: sticker.name, ok: true, outputPath, skipped: true };
+      }
+      mkdirSync(outputDir, { recursive: true });
+      mkdirSync(special.thumbDir, { recursive: true });
+      writeFileSync(outputPath, buffer);
+      const thumb = await this.buildThumbnail(buffer, 240);
+      if (thumb) writeFileSync(join(special.thumbDir, `${md5}.png`), thumb);
+      return { stickerId: sticker.id, name: sticker.name, ok: true, outputPath };
+    }
+
+    // 5) WeChat 4.x encrypted storage: AES-128-CBC file named by plaintext MD5 under Persist/xx,
+    //    encrypted thumbnail under Thumb/xx/<md5>.thumb (same layout as WeChat itself).
+    if (special?.kind === 'wechat4') {
+      const md5 = createHash('md5').update(buffer).digest('hex');
+      const sub = md5.slice(0, 2);
+      const outputPath = join(special.persistDir, sub, md5);
+      const thumbPath = join(special.thumbDir, sub, `${md5}.thumb`);
+      if (existsSync(outputPath)) {
+        return { stickerId: sticker.id, name: sticker.name, ok: true, outputPath, skipped: true };
+      }
+      mkdirSync(dirname(outputPath), { recursive: true });
+      mkdirSync(dirname(thumbPath), { recursive: true });
+      writeFileSync(outputPath, encryptWeChat4(buffer, special.key));
+      const thumb = (await this.buildThumbnail(buffer, 200)) || buffer;
+      writeFileSync(thumbPath, encryptWeChat4(thumb, special.key));
+      return { stickerId: sticker.id, name: sticker.name, ok: true, outputPath };
+    }
+
+    // 6) Plain platform conversion output
+    const filename = this.uniqueName(baseName, ext, usedNames, outputDir);
+    const outputPath = join(outputDir, filename);
     writeFileSync(outputPath, buffer);
     const overLimit = preset.maxBytes > 0 && buffer.length > preset.maxBytes;
     return {

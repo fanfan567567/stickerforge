@@ -29,7 +29,7 @@ export interface IPlatformAdapter {
 }
 
 /** Export presets — how stickers should be written for a destination platform. */
-export type ExportPreset = 'generic' | 'wechat' | 'telegram' | 'discord';
+export type ExportPreset = 'generic' | 'wechat' | 'qq' | 'telegram' | 'discord';
 
 export interface ExportPresetMeta {
   id: ExportPreset;
@@ -95,6 +95,21 @@ export interface DetectedStickerFolder {
   reason: string;
   /** True for auto-discovered logged-in WeChat / QQ directories */
   known?: boolean;
+}
+
+/** Resolved export destination for a preset (real platform folder when available). */
+export interface ExportTargetInfo {
+  preset: ExportPreset;
+  /** Actual folder on this computer that will receive exported files */
+  path: string;
+  /** True when the folder is the real local sticker folder used by the platform app */
+  isPlatformFolder: boolean;
+  /** True when the platform's local folder was found on this computer */
+  detected: boolean;
+  /** How files are written into the target */
+  mode: 'plain' | 'wechat4' | 'qq-personal';
+  /** Human-readable explanation shown in the export dialog */
+  note: string;
 }
 
 /** Result of copying a sticker to the clipboard and bringing WeChat/QQ to front. */

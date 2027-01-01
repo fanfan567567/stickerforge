@@ -10,6 +10,19 @@
 
 ![表情详情](docs/screenshot-detail.jpg)
 
+## v1.4.0 修复：改用各平台真实表情文件夹（不再使用软件自建 exports 子文件夹）
+
+- **导出路径改为本机真实平台目录**：
+  - 微信 4.x：`xwechat_files\<账号>\business\emoticon\Persist`（真实收藏表情原文件目录），导出时按微信自身的加密存储格式写入 `Persist\<前2位>\<md5>`，并在 `business\emoticon\Thumb\<前2位>\<md5>.thumb` 写入加密缩略图；旧版微信仍写入 `CustomEmoticons`。
+  - QQ：`Tencent Files\<QQ号>\nt_qq\nt_data\Emoji\personal_emoji\Ori`（真实收藏表情原文件目录），导出时按 QQ 的规则写入大写 MD5 命名的 `.jpg` 原文件（QQ 对 GIF/PNG/JPG 内容都使用 `.jpg` 后缀），并在同级 `Thumb` 文件夹生成同名 PNG 缩略图。
+  - 通用原图导出到系统「图片」文件夹；Telegram / Discord 没有可直接写入的本地贴纸明文文件夹，转换结果导出到系统「下载」文件夹并在弹窗中明确说明。
+  - 不再在 `%APPDATA%\stickerforge\...\exports` 下创建 `通用原图 / 微信QQ表情 / Telegram贴纸 / Discord贴纸` 等软件自建子文件夹。
+  - 导出弹窗拆分为「通用原图 / 微信 / QQ 收藏表情 / Telegram贴纸 / Discord贴纸」五个平台选项，切换平台时自动填入该平台在本机的真实文件夹路径；仍可手动「浏览」选择其它文件夹或点恢复按钮回到平台真实文件夹。设置页新增「本机平台表情文件夹」展示微信 / QQ 的真实目录。
+- **导入检测路径改为实际存放表情原文件的文件夹**：
+  - 微信检测行现在直接显示 `...\business\emoticon\Persist`（真正的加密表情文件所在目录，而不是外层的 `business\emoticon` 容器），并标注「微信 4.x 收藏表情原文件目录（Persist，加密存储，导入时自动解密）」。
+  - QQ 检测行显示 `...\Emoji\personal_emoji\Ori`，数量按 Ori 内的原图实时统计（本机当前 72 个）。
+- 测试：新增真实 QQ `personal_emoji/Ori + Thumb` 和微信 4.x `Persist/Thumb` 加密格式导出测试，共 26 项测试全部通过。
+
 ## v1.3.1 修复：旧版残留导出路径导致「通用原图」等预设直接写进 exports 根目录
 
 - 现象：导出弹窗的目录显示为 `%APPDATA%\stickerforge\stickerforge\exports`（没有「通用原图」等子文件夹），导出后文件落在 exports 根目录。
@@ -109,12 +122,12 @@
 
 在 [Releases](../../releases) 下载：
 
-- `StickerForge-1.2.2-Setup.exe`：Windows 安装版（可选安装目录，创建桌面和开始菜单快捷方式）。
-- `StickerForge-1.2.2-Portable.exe`：免安装便携版，双击即用。
+- `StickerForge-1.4.0-Setup.exe`：Windows 安装版（可选安装目录，创建桌面和开始菜单快捷方式）。
+- `StickerForge-1.4.0-Portable.exe`：免安装便携版，双击即用。
 
 系统要求：Windows 10/11 x64。
 
-数据默认保存在 `%APPDATA%/stickerforge/stickerforge`（数据库 `stickers.db`、原文件 `files/`、缩略图 `thumbnails/`、默认导出目录 `exports/`），全部在本机，不联网、不上传。
+数据默认保存在 `%APPDATA%/stickerforge/stickerforge`（数据库 `stickers.db`、原文件 `files/`、缩略图 `thumbnails/`），表情包导出时直接写入对应平台的本机真实表情文件夹（微信 `business\emoticon\Persist`、QQ `personal_emoji\Ori`），全部在本机，不联网、不上传。
 
 ## 开发
 

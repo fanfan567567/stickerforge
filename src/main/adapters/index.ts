@@ -45,7 +45,7 @@ export function discoverLocalSources(): LocalSourceInfo[] {
       estimatedCount: count,
       available: count > 0,
       note: isV4
-        ? '已找到微信 4.x 自定义表情（加密存储），导入时会自动解密并将动态表情转为 GIF'
+        ? '已找到微信 4.x 收藏表情原文件目录 business\\emoticon\\Persist（加密存储），导入时自动解密并将动态表情转为 GIF'
         : '已找到微信自定义表情目录',
     });
   } else {
@@ -68,7 +68,7 @@ export function discoverLocalSources(): LocalSourceInfo[] {
       paths: qqPaths,
       estimatedCount: count,
       available: count > 0,
-      note: '已找到 QQ 收藏表情（个人表情）',
+      note: '已找到 QQ 收藏表情原文件目录 personal_emoji\\Ori',
     });
   } else {
     result.push({

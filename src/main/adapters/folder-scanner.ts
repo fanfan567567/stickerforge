@@ -128,7 +128,9 @@ export function detectStickerFolders(opts: DetectFoldersOptions = {}): DetectedS
         displayName: PLATFORM_META.wechat.displayName,
         count,
         source: 'wechat',
-        reason: isV4 ? '微信 4.x 自定义表情目录（加密存储，导入时自动解密）' : '微信自定义表情目录',
+        reason: isV4
+          ? '微信 4.x 收藏表情原文件目录（Persist，加密存储，导入时自动解密）'
+          : '微信自定义表情目录（CustomEmoticons）',
         known: true,
       });
     }
@@ -141,7 +143,7 @@ export function detectStickerFolders(opts: DetectFoldersOptions = {}): DetectedS
         displayName: PLATFORM_META.qq.displayName,
         count,
         source: 'qq',
-        reason: 'QQ 收藏表情目录（个人表情原件）',
+        reason: 'QQ 收藏表情原文件目录（personal_emoji\\Ori）',
         known: true,
       });
     }

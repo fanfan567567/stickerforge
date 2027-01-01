@@ -1,17 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { Typography, Card, Select, Slider, Button, Space, Input, Tag, Descriptions, message } from 'antd';
+import { Typography, Card, Select, Slider, Button, Space, Tag, Descriptions, message } from 'antd';
 import { FolderOpenOutlined, ReloadOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { PLATFORM_META, PLATFORM_ORDER, EXPORT_PRESETS, EXPORT_PRESET_ORDER } from '@shared/constants/platforms';
+import type { ExportPreset, ExportTargetInfo } from '@shared/types/platform';
 import { useUiStore } from '../stores/ui-store';
 import { formatBytes, formatLabel } from '../utils/format';
 
 const SettingsPage: React.FC = () => {
   const { appInfo, settings, updateSettings, init } = useUiStore();
   const [stats, setStats] = useState<{ total: number; totalSize: number; animated: number; byFormat: Record<string, number> } | null>(null);
+  const [exportTargets, setExportTargets] = useState<Partial<Record<ExportPreset, ExportTargetInfo>>>({});
 
   useEffect(() => {
     window.api.getStickerStats().then(setStats).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!settings) return;
+    window.api.getExportTargets().then(res => setExportTargets(res || {})).catch(() => {});
+  }, [settings?.defaultExportPreset]);
 
   const patch = async (partial: Parameters<typeof updateSettings>[0]) => {
     try {
@@ -19,16 +26,6 @@ const SettingsPage: React.FC = () => {
     } catch (err: any) {
       message.error(err?.message || '保存设置失败');
     }
-  };
-
-  const pickExportDir = async () => {
-    const dir = await window.api.openFolderDialog(settings?.lastExportDir || appInfo?.exportsPath);
-    if (dir) await patch({ lastExportDir: dir });
-  };
-
-  const resetExportDir = async () => {
-    await patch({ lastExportDir: '' });
-    message.success('已恢复默认导出文件夹');
   };
 
   if (!settings) {
@@ -40,6 +37,10 @@ const SettingsPage: React.FC = () => {
       </div>
     );
   }
+
+  const currentTarget = exportTargets[settings.defaultExportPreset];
+  const wechatTarget = exportTargets.wechat;
+  const qqTarget = exportTargets.qq;
 
   return (
     <div className="page">
@@ -67,7 +68,7 @@ const SettingsPage: React.FC = () => {
             <div className="setting-row">
               <div>
                 <div className="setting-label">默认导出方案</div>
-                <div className="setting-desc">导出窗口默认选中的目标平台规格</div>
+                <div className="setting-desc">导出窗口默认选中的目标平台</div>
               </div>
               <Select
                 style={{ width: 220 }}
@@ -78,20 +79,22 @@ const SettingsPage: React.FC = () => {
             </div>
 
             <div className="setting-row">
-              <div>
-                <div className="setting-label">默认导出目录</div>
-                <div className="setting-desc">
-                  {settings.lastExportDir
-                    ? settings.lastExportDir
-                    : `${appInfo?.exportsPath || '-'}（默认：按平台自动创建子文件夹）`}
+              <div style={{ minWidth: 0 }}>
+                <div className="setting-label">
+                  默认导出位置
+                  {currentTarget?.isPlatformFolder && <Tag color="green" style={{ marginLeft: 8 }}>本机真实平台目录</Tag>}
+                </div>
+                <div className="setting-desc" style={{ wordBreak: 'break-all' }}>
+                  {currentTarget?.path || '正在读取本机平台表情文件夹...'}
                 </div>
               </div>
               <Space>
-                <Button onClick={() => appInfo && window.api.openPath(appInfo.exportsPath)}>打开导出文件夹</Button>
-                {settings.lastExportDir && (
-                  <Button icon={<ReloadOutlined />} onClick={resetExportDir}>恢复默认</Button>
-                )}
-                <Button icon={<FolderOpenOutlined />} onClick={pickExportDir}>更改</Button>
+                <Button
+                  onClick={() => currentTarget?.path && window.api.openPath(currentTarget.path)}
+                  disabled={!currentTarget?.path}
+                >
+                  打开文件夹
+                </Button>
               </Space>
             </div>
           </Card>
@@ -127,18 +130,39 @@ const SettingsPage: React.FC = () => {
             </div>
           </Card>
 
+          <Card title="本机平台表情文件夹">
+            <Descriptions column={1} size="small">
+              <Descriptions.Item label="微信">
+                <Space wrap>
+                  <span className="mono" style={{ wordBreak: 'break-all' }}>{wechatTarget?.path || '未检测到'}</span>
+                  <Tag color={wechatTarget?.isPlatformFolder ? 'green' : 'orange'}>
+                    {wechatTarget?.isPlatformFolder ? '真实收藏表情目录' : '未检测到'}
+                  </Tag>
+                  {wechatTarget?.path && (
+                    <Button size="small" icon={<FolderOpenOutlined />} onClick={() => window.api.openPath(wechatTarget.path)}>打开</Button>
+                  )}
+                </Space>
+              </Descriptions.Item>
+              <Descriptions.Item label="QQ">
+                <Space wrap>
+                  <span className="mono" style={{ wordBreak: 'break-all' }}>{qqTarget?.path || '未检测到'}</span>
+                  <Tag color={qqTarget?.isPlatformFolder ? 'green' : 'orange'}>
+                    {qqTarget?.isPlatformFolder ? '真实收藏表情目录' : '未检测到'}
+                  </Tag>
+                  {qqTarget?.path && (
+                    <Button size="small" icon={<FolderOpenOutlined />} onClick={() => window.api.openPath(qqTarget.path)}>打开</Button>
+                  )}
+                </Space>
+              </Descriptions.Item>
+            </Descriptions>
+          </Card>
+
           <Card title="本地数据">
             <Descriptions column={1} size="small">
               <Descriptions.Item label="数据目录">
                 <Space>
                   <span className="mono">{appInfo?.dataPath || '-'}</span>
                   <Button size="small" icon={<FolderOpenOutlined />} onClick={() => appInfo && window.api.openPath(appInfo.dataPath)}>打开</Button>
-                </Space>
-              </Descriptions.Item>
-              <Descriptions.Item label="默认导出目录">
-                <Space wrap>
-                  <span className="mono">{appInfo?.exportsPath || '-'}</span>
-                  <Button size="small" icon={<FolderOpenOutlined />} onClick={() => appInfo && window.api.openPath(appInfo.exportsPath)}>打开</Button>
                 </Space>
               </Descriptions.Item>
               <Descriptions.Item label="表情包统计">
@@ -156,9 +180,9 @@ const SettingsPage: React.FC = () => {
 
           <Card title={<span><InfoCircleOutlined style={{ marginRight: 6 }} />关于 StickerForge</span>}>
             <Descriptions column={1} size="small">
-              <Descriptions.Item label="版本">v{appInfo?.version || '1.3.1'}</Descriptions.Item>
+              <Descriptions.Item label="版本">v{appInfo?.version || '1.4.0'}</Descriptions.Item>
               <Descriptions.Item label="功能">
-                表情包导入 / 分类 / 标签 / 格式转换 / 微信·QQ·Telegram·Discord 规格导出
+                表情包导入 / 自动检测平台真实文件夹 / 分类 / 标签 / 格式转换 / 微信·QQ·Telegram·Discord 规格导出
               </Descriptions.Item>
               <Descriptions.Item label="支持格式">GIF · PNG · APNG · WebP · JPG · BMP · TIFF · AVIF</Descriptions.Item>
               <Descriptions.Item label="数据存储">所有表情包和数据库仅保存在本机，不联网、不上传</Descriptions.Item>

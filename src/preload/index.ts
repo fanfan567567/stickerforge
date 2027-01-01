@@ -61,6 +61,7 @@ const api = {
   findDefaultPaths: (platform: string) => ipcRenderer.invoke('platform:default-paths', platform),
   discoverLocalSources: () => ipcRenderer.invoke('platform:discover-local'),
   detectStickerFolders: (platform?: string) => ipcRenderer.invoke('platform:detect-folders', platform),
+  getExportTargets: () => ipcRenderer.invoke('platform:export-targets'),
   sendStickerToPlatform: (stickerId: string, platform: 'wechat' | 'qq') =>
     ipcRenderer.invoke('platform:send', stickerId, platform),
 

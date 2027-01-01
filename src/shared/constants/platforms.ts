@@ -19,14 +19,14 @@ export const PLATFORM_META: Record<PlatformType, PlatformMeta> = {
   wechat: {
     type: 'wechat',
     displayName: '微信',
-    description: '微信自定义表情（支持 4.x 加密表情自动解密，动态 wxgf 转为 GIF）',
-    keywords: ['customemoticons', 'wechat', 'xwechat_files', 'business', 'emoticon'],
+    description: '微信 4.x 收藏表情（原文件在 business\\emoticon\\Persist，加密存储，导入时自动解密，动态 wxgf 转为 GIF）',
+    keywords: ['customemoticons', 'wechat', 'xwechat_files', 'business', 'emoticon', 'persist'],
   },
   qq: {
     type: 'qq',
     displayName: 'QQ',
-    description: 'QQ 收藏表情（NTQQ personal_emoji/Ori 原件或旧版 CustomFace）',
-    keywords: ['customface', 'qq', 'tencent', 'personal_emoji'],
+    description: 'QQ 收藏表情（原文件在 nt_qq\\nt_data\\Emoji\\personal_emoji\\Ori，旧版为 CustomFace）',
+    keywords: ['customface', 'qq', 'tencent', 'personal_emoji', 'nt_qq'],
   },
   telegram: {
     type: 'telegram',
@@ -57,8 +57,17 @@ export const EXPORT_PRESETS: Record<ExportPreset, ExportPresetMeta> = {
   },
   wechat: {
     id: 'wechat',
-    displayName: '微信 / QQ 表情',
-    description: '动图转 GIF、静态转 PNG，可直接拖进微信「自定义表情」或 QQ 收藏',
+    displayName: '微信',
+    description: '动图转 GIF、静态转 PNG，写入本机微信真实收藏表情目录（4.x 按 Persist/Thumb 加密格式写入）',
+    animatedFormat: 'gif',
+    staticFormat: 'png',
+    maxDimension: 0,
+    maxBytes: 0,
+  },
+  qq: {
+    id: 'qq',
+    displayName: 'QQ 收藏表情',
+    description: '动图转 GIF、静态转 PNG，写入本机 QQ 真实收藏表情目录 personal_emoji\\Ori，并生成 Thumb 缩略图',
     animatedFormat: 'gif',
     staticFormat: 'png',
     maxDimension: 0,
@@ -84,12 +93,13 @@ export const EXPORT_PRESETS: Record<ExportPreset, ExportPresetMeta> = {
   },
 };
 
-export const EXPORT_PRESET_ORDER: ExportPreset[] = ['generic', 'wechat', 'telegram', 'discord'];
+export const EXPORT_PRESET_ORDER: ExportPreset[] = ['generic', 'wechat', 'qq', 'telegram', 'discord'];
 
-/** Sub-folder name created under the default exports directory for each preset. */
+/** Legacy names from older versions; kept only for cleaning up old settings/tests. */
 export const EXPORT_PRESET_FOLDERS: Record<ExportPreset, string> = {
   generic: '通用原图',
   wechat: '微信QQ表情',
+  qq: 'QQ收藏表情',
   telegram: 'Telegram贴纸',
   discord: 'Discord贴纸',
 };

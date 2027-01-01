@@ -72,7 +72,7 @@ describe('local WeChat / QQ adapters', () => {
   });
 
   it('discovers WeChat 4.x and QQ NT folders', () => {
-    expect(WeChatAdapter.findDefaultPaths()).toContain(wxEmoDir);
+    expect(WeChatAdapter.findDefaultPaths()).toContain(join(wxEmoDir, 'Persist'));
     const qqPaths = QQAdapter.findDefaultPaths();
     expect(qqPaths).toContain(qqOriDir);
     expect(qqPaths.some(p => p.endsWith('personal_emoji') && !p.endsWith('Ori'))).toBe(false);

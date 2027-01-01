@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { mkdtempSync, writeFileSync, existsSync, rmSync, mkdirSync, statSync } from 'fs';
+import { mkdtempSync, writeFileSync, existsSync, rmSync, mkdirSync, statSync, readFileSync, readdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { createCipheriv, createDecipheriv, createHash } from 'crypto';
 import sharp from 'sharp';
 import { v7 as uuidv7 } from 'uuid';
 import { getDb, saveDb } from '../src/main/db';
@@ -160,6 +161,65 @@ describe('services end-to-end', () => {
       expect(['png', 'apng']).toContain(fmt);
       expect(statSync(item.outputPath!).size).toBeLessThanOrEqual(512 * 1024);
     }
+  });
+
+  it('exports into real QQ personal_emoji and WeChat 4.x Persist/Thumb folders', async () => {
+    const stickerIds = stickerService.getStickers({ offset: 0, limit: 10 }).items.map(s => s.id);
+    expect(stickerIds.length).toBeGreaterThan(0);
+
+    // --- QQ: personal_emoji/Ori + sibling Thumb ---
+    const qqEmojiRoot = join(outDir, 'qq-home', 'nt_qq', 'nt_data', 'Emoji', 'personal_emoji');
+    const qqOri = join(qqEmojiRoot, 'Ori');
+    const qqThumb = join(qqEmojiRoot, 'Thumb');
+    mkdirSync(qqOri, { recursive: true });
+    const qqRes = await exportService.export({ stickerIds: [stickerIds[0]], outputDir: qqOri, preset: 'qq' });
+    expect(qqRes.failed).toBe(0);
+    expect(qqRes.exported).toBe(1);
+    const qqFile = readdirSync(qqOri).find(n => /^[0-9A-F]{32}\.jpg$/.test(n));
+    expect(qqFile).toBeTruthy();
+    const qqMd5 = qqFile!.split('.')[0];
+    const qqFmt = detectFormatFromFile(join(qqOri, qqFile!));
+    expect(['gif', 'png']).toContain(qqFmt);
+    expect(existsSync(join(qqThumb, `${qqMd5}.png`))).toBe(true);
+    // Re-exporting the same sticker should skip instead of duplicating
+    const qqAgain = await exportService.export({ stickerIds: [stickerIds[0]], outputDir: qqOri, preset: 'qq' });
+    expect(qqAgain.skipped).toBe(1);
+
+    // --- WeChat 4.x: encrypted Persist/xx/<md5> + Thumb/xx/<md5>.thumb ---
+    const code = '41461335';
+    const wxAccount = join(outDir, 'xwechat_files', 'wxid_test_abcd');
+    const wxEmo = join(wxAccount, 'business', 'emoticon');
+    const wxPersist = join(wxEmo, 'Persist');
+    mkdirSync(join(wxPersist, '00'), { recursive: true });
+    mkdirSync(join(wxEmo, 'Thumb', '00'), { recursive: true });
+    const kvDir = join(USER_DATA, 'Tencent', 'xwechat', 'net', 'kvcomm');
+    mkdirSync(kvDir, { recursive: true });
+    writeFileSync(join(kvDir, `key_${code}_svc.statistic`), '');
+    const key = createHash('md5').update(`${code}wxid_testEMOTICON`).digest().subarray(0, 16);
+    const samplePng = await sharp({ create: { width: 32, height: 32, channels: 4, background: { r: 1, g: 2, b: 3, alpha: 1 } } }).png().toBuffer();
+    const sampleMd5 = createHash('md5').update(samplePng).digest('hex');
+    const c = createCipheriv('aes-128-cbc', key, key);
+    writeFileSync(join(wxPersist, '00', sampleMd5), Buffer.concat([c.update(samplePng), c.final()]));
+
+    const wxRes = await exportService.export({ stickerIds: [stickerIds[0]], outputDir: wxPersist, preset: 'wechat' });
+    expect(wxRes.failed).toBe(0);
+    expect(wxRes.exported).toBe(1);
+    const exportedPath = wxRes.items[0].outputPath!;
+    expect(exportedPath.startsWith(wxPersist)).toBe(true);
+    const md5 = exportedPath.slice(exportedPath.lastIndexOf('\\') + 1);
+    expect(md5).toMatch(/^[0-9a-f]{32}$/);
+    const enc = readFileSync(exportedPath);
+    const d = createDecipheriv('aes-128-cbc', key, key);
+    const plain = Buffer.concat([d.update(enc), d.final()]);
+    expect(createHash('md5').update(plain).digest('hex')).toBe(md5);
+    const isPng = plain.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const isGif = plain.subarray(0, 4).toString('latin1') === 'GIF8';
+    expect(isPng || isGif).toBe(true);
+    const thumbPath = join(wxEmo, 'Thumb', md5.slice(0, 2), `${md5}.thumb`);
+    expect(existsSync(thumbPath)).toBe(true);
+    const td = createDecipheriv('aes-128-cbc', key, key);
+    const thumbPlain = Buffer.concat([td.update(readFileSync(thumbPath)), td.final()]);
+    expect(thumbPlain.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
   });
 
   it('converts formats and returns output file', async () => {

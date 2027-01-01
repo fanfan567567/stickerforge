@@ -2,7 +2,7 @@ import type { ImageFormat } from './sticker';
 
 export interface AppSettings {
   theme: 'dark' | 'light';
-  defaultExportPreset: 'generic' | 'wechat' | 'telegram' | 'discord';
+  defaultExportPreset: 'generic' | 'wechat' | 'qq' | 'telegram' | 'discord';
   jpegQuality: number;
   webpQuality: number;
   lastImportPlatform: 'generic' | 'wechat' | 'qq' | 'telegram' | 'discord';

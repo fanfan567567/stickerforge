@@ -7,6 +7,7 @@ import { ExportService } from '../services/export.service';
 import { ConversionService } from '../services/conversion.service';
 import { registerAdapters, findDefaultPaths, discoverLocalSources } from '../adapters';
 import { detectStickerFolders } from '../adapters/folder-scanner';
+import { resolveExportTarget, resolveExportTargets } from '../services/export-targets';
 import { ensureDirs, PATHS } from '../utils/paths';
 import { sanitizeExportDir } from '../utils/export-dir';
 import { existsSync, readFileSync, copyFileSync, mkdirSync } from 'fs';
@@ -17,7 +18,6 @@ import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
 import type { ExportRequest, SendToPlatformResult } from '@shared/types/platform';
-import { EXPORT_PRESET_FOLDERS } from '@shared/constants/platforms';
 import type { ConvertRequest } from '@shared/types/ipc';
 import type { Database } from 'sql.js';
 
@@ -377,8 +377,8 @@ export async function initIpc(): Promise<void> {
     const preset = req.preset || 'generic';
     let outputDir = (req.outputDir || '').trim();
     if (!outputDir) {
-      // No directory chosen: export into the app's own exports folder, one sub-folder per preset.
-      outputDir = join(PATHS.exports, EXPORT_PRESET_FOLDERS[preset] || '导出');
+      // No directory chosen: use the real platform sticker folder (or system Pictures/Downloads).
+      outputDir = resolveExportTarget(preset).path;
     }
     try {
       if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true });
@@ -409,6 +409,16 @@ export async function initIpc(): Promise<void> {
     } catch (err) {
       console.error('[discover-local] failed', err);
       return [];
+    }
+  });
+
+  /** Returns the real export destination folder for each platform preset. */
+  ipcMain.handle('platform:export-targets', () => {
+    try {
+      return resolveExportTargets();
+    } catch (err) {
+      console.error('[export-targets] failed', err);
+      return {};
     }
   });
 

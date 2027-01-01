@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Radio, Button, Input, Progress, Alert, Typography, Tag, Space, message, Tooltip } from 'antd';
 import { FolderOpenOutlined, ExportOutlined, CheckCircleOutlined, RollbackOutlined } from '@ant-design/icons';
-import { EXPORT_PRESETS, EXPORT_PRESET_ORDER, EXPORT_PRESET_FOLDERS } from '@shared/constants/platforms';
-import type { ExportPreset, ExportSummary } from '@shared/types/platform';
+import { EXPORT_PRESETS, EXPORT_PRESET_ORDER } from '@shared/constants/platforms';
+import type { ExportPreset, ExportSummary, ExportTargetInfo } from '@shared/types/platform';
 import type { ExportProgressEvent } from '@shared/types/ipc';
 import { useUiStore } from '../../stores/ui-store';
 
@@ -12,19 +12,14 @@ interface Props {
   stickerIds: string[];
 }
 
-function joinPath(base: string, child: string): string {
-  if (!base) return '';
-  const sep = base.includes('\\') ? '\\' : '/';
-  return `${base.replace(/[\\/]+$/, '')}${sep}${child}`;
-}
-
 const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
   const settings = useUiStore(s => s.settings);
-  const appInfo = useUiStore(s => s.appInfo);
   const updateSettings = useUiStore(s => s.updateSettings);
 
   const [preset, setPreset] = useState<ExportPreset>('generic');
-  // Empty = use the default folder for the chosen preset under the app's exports directory.
+  const [targets, setTargets] = useState<Partial<Record<ExportPreset, ExportTargetInfo>>>({});
+  const [targetsLoading, setTargetsLoading] = useState(false);
+  // Empty = use the real local platform folder resolved on this computer.
   const [customDir, setCustomDir] = useState('');
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ExportProgressEvent | null>(null);
@@ -33,10 +28,15 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
   useEffect(() => {
     if (!open) return;
     setPreset(settings?.defaultExportPreset || 'generic');
-    setCustomDir(settings?.lastExportDir || '');
+    setCustomDir('');
     setRunning(false);
     setProgress(null);
     setSummary(null);
+    setTargetsLoading(true);
+    window.api.getExportTargets()
+      .then(res => setTargets(res || {}))
+      .catch(() => setTargets({}))
+      .finally(() => setTargetsLoading(false));
   }, [open]);
 
   useEffect(() => {
@@ -45,16 +45,20 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
     return () => off();
   }, [open]);
 
-  const defaultDir = useMemo(() => {
-    if (!appInfo?.exportsPath) return '';
-    return joinPath(appInfo.exportsPath, EXPORT_PRESET_FOLDERS[preset] || '导出');
-  }, [appInfo, preset]);
-
+  const target = targets[preset];
+  const defaultDir = target?.path || '';
   const outputDir = customDir || defaultDir;
+  const isCustomDir = !!customDir.trim() && customDir.trim() !== defaultDir;
 
   const pickDir = async () => {
     const dir = await window.api.openFolderDialog(outputDir || undefined);
     if (dir) setCustomDir(dir);
+  };
+
+  const handlePresetChange = (next: ExportPreset) => {
+    setPreset(next);
+    setCustomDir('');
+    setSummary(null);
   };
 
   const handleExport = async () => {
@@ -90,14 +94,15 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
     return Math.min(100, Math.round((progress.current / progress.total) * 100));
   }, [progress]);
 
-  const problems = summary?.items.filter(i => !i.ok || i.message) || [];
+  const failedItems = summary?.items.filter(i => !i.ok) || [];
+  const hints = summary?.items.filter(i => i.ok && i.message) || [];
 
   return (
     <Modal
       open={open}
       onCancel={() => { if (!running) onClose(); }}
       title={`导出 ${stickerIds.length} 个表情包`}
-      width={620}
+      width={660}
       maskClosable={!running}
       footer={null}
       destroyOnClose
@@ -106,7 +111,7 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
         <Typography.Text strong>1. 选择目标平台</Typography.Text>
         <Radio.Group
           value={preset}
-          onChange={e => setPreset(e.target.value)}
+          onChange={e => handlePresetChange(e.target.value)}
           disabled={running}
           style={{ width: '100%', marginTop: 8 }}
         >
@@ -125,22 +130,35 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
       </div>
 
       <div className="modal-section">
-        <Typography.Text strong>2. 导出到</Typography.Text>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <Typography.Text strong>2. 导出到本机真实表情文件夹</Typography.Text>
+          {target?.isPlatformFolder && <Tag color="green">本机真实平台目录</Tag>}
+          {target && !target.isPlatformFolder && <Tag color="orange">未检测到平台目录，使用系统文件夹</Tag>}
+        </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <Input
             value={outputDir}
             onChange={e => setCustomDir(e.target.value)}
-            placeholder="默认导出文件夹（导出时自动创建）"
+            placeholder={targetsLoading ? '正在读取本机平台表情文件夹...' : '请选择导出文件夹'}
             disabled={running}
           />
           <Button icon={<FolderOpenOutlined />} onClick={pickDir} disabled={running}>浏览</Button>
-          <Tooltip title="恢复默认导出文件夹（按平台自动分文件夹）">
+          <Tooltip title={defaultDir ? `恢复为平台默认文件夹：${defaultDir}` : '恢复默认文件夹'}>
             <Button icon={<RollbackOutlined />} onClick={() => setCustomDir('')} disabled={running || !customDir} />
           </Tooltip>
         </div>
-        <div className="modal-hint">
-          默认导出到软件的导出文件夹下按平台自动创建的子文件夹（{EXPORT_PRESET_FOLDERS[preset]}）；文件夹不存在时会自动创建，导出后可直接点「打开导出文件夹」查看。
+        <div className="modal-hint" style={{ wordBreak: 'break-all' }}>
+          {targetsLoading
+            ? '正在检查本机微信 / QQ 等平台的表情包文件夹...'
+            : isCustomDir
+              ? `当前使用自定义文件夹。点右侧恢复按钮可回到${target ? `「${EXPORT_PRESETS[preset].displayName}」` : ''}的真实文件夹：${defaultDir}`
+              : (target?.note || '将导出到本机对应平台的表情包文件夹。')}
         </div>
+        {target?.isPlatformFolder && target.mode === 'wechat4' && (
+          <div className="modal-hint" style={{ marginTop: 4 }}>
+            微信 4.x 表情由加密数据库管理；若导出后微信表情面板没有立即出现，请重启微信，或在表情详情里用「发送到微信」复制到聊天框后右键「添加到表情」。
+          </div>
+        )}
       </div>
 
       {(running || progress) && (
@@ -161,19 +179,24 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
           message={
             <Space wrap size={4}>
               <span>导出完成：<b>{summary.exported}</b> 个文件</span>
-              {summary.skipped > 0 && <Tag>其中标记 {summary.skipped}</Tag>}
+              {summary.skipped > 0 && <Tag>其中已存在 {summary.skipped}</Tag>}
               {summary.failed > 0 && <Tag color="error">失败 {summary.failed}</Tag>}
             </Space>
           }
           description={
             <div>
               <div style={{ marginBottom: 6, wordBreak: 'break-all' }}>文件夹：{summary.outputDir}</div>
-              {problems.length > 0 && (
+              {failedItems.length > 0 && (
                 <div className="import-errors">
-                  {problems.slice(0, 6).map((p, i) => (
+                  {failedItems.slice(0, 6).map((p, i) => (
                     <div key={i}>{p.name}：{p.message || '导出失败'}</div>
                   ))}
-                  {problems.length > 6 && <div>... 还有 {problems.length - 6} 条</div>}
+                  {failedItems.length > 6 && <div>... 还有 {failedItems.length - 6} 条</div>}
+                </div>
+              )}
+              {hints.length > 0 && (
+                <div className="modal-hint">
+                  {hints.slice(0, 4).map((p, i) => <div key={i}>{p.name}：{p.message}</div>)}
                 </div>
               )}
               <Space style={{ marginTop: 8 }}>
@@ -214,7 +237,7 @@ const ExportModal: React.FC<Props> = ({ open, onClose, stickerIds }) => {
             icon={<ExportOutlined />}
             onClick={handleExport}
             loading={running}
-            disabled={stickerIds.length === 0}
+            disabled={stickerIds.length === 0 || !outputDir.trim()}
           >
             {summary ? '再导出一次' : `导出 ${stickerIds.length} 个`}
           </Button>
