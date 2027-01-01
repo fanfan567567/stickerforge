@@ -85,6 +85,18 @@ export interface LocalSourceInfo {
   available: boolean;
 }
 
+/** A sticker folder discovered automatically on disk (wechat/qq known dirs or scanned folders). */
+export interface DetectedStickerFolder {
+  path: string;
+  platform: PlatformType;
+  displayName: string;
+  count: number;
+  source: 'wechat' | 'qq' | 'telegram' | 'discord' | 'scan';
+  reason: string;
+  /** True for auto-discovered logged-in WeChat / QQ directories */
+  known?: boolean;
+}
+
 /** Result of copying a sticker to the clipboard and bringing WeChat/QQ to front. */
 export interface SendToPlatformResult {
   ok: boolean;

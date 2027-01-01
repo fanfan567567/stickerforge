@@ -49,6 +49,15 @@ export const ANIMATED_FILTER_OPTIONS = [
   { value: 'static', label: '静态' },
 ];
 
+export const PLATFORM_FILTER_OPTIONS = [
+  { value: '', label: '全部平台' },
+  { value: 'wechat', label: '微信' },
+  { value: 'qq', label: 'QQ' },
+  { value: 'telegram', label: 'Telegram' },
+  { value: 'discord', label: 'Discord' },
+  { value: 'generic', label: '通用图片' },
+];
+
 export const SORT_OPTIONS = [
   { value: 'usage', label: '按使用次数' },
   { value: 'recent', label: '最近导入' },

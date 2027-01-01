@@ -6,6 +6,7 @@ import { ImportService } from '../services/import.service';
 import { ExportService } from '../services/export.service';
 import { ConversionService } from '../services/conversion.service';
 import { registerAdapters, findDefaultPaths, discoverLocalSources } from '../adapters';
+import { detectStickerFolders } from '../adapters/folder-scanner';
 import { ensureDirs, PATHS } from '../utils/paths';
 import { existsSync, readFileSync, copyFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
@@ -407,6 +408,16 @@ export async function initIpc(): Promise<void> {
       return discoverLocalSources();
     } catch (err) {
       console.error('[discover-local] failed', err);
+      return [];
+    }
+  });
+
+  /** Auto-detect which folders on this computer contain stickers (any platform) so they can be imported. */
+  ipcMain.handle('platform:detect-folders', (_e, platform?: PlatformType) => {
+    try {
+      return detectStickerFolders(platform ? { platform } : {});
+    } catch (err) {
+      console.error('[detect-folders] failed', err);
       return [];
     }
   });

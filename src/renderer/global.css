@@ -331,6 +331,132 @@ body {
   color: #f0b35a;
 }
 
+/* ---------- Platform options + detected sticker folders (import modal v1.3.0) ---------- */
+.platform-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.platform-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #2c2c38;
+  border-radius: 10px;
+  margin: 0 !important;
+  background: #191920;
+  transition: border-color 0.15s, background 0.15s;
+  flex: 1 1 110px;
+  min-width: 104px;
+}
+.platform-option:hover {
+  border-color: #4a4a66;
+}
+.platform-option.is-active {
+  border-color: #6366f1;
+  background: rgba(99, 102, 241, 0.12);
+}
+.platform-option .ant-radio {
+  display: none;
+}
+.platform-option span:last-child {
+  font-size: 13px;
+  color: #e4e4f0;
+  white-space: nowrap;
+}
+.platform-option__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: #242433;
+  color: #c7c7e0;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.platform-option__icon.is-wechat { color: #2bd25c; }
+.platform-option__icon.is-qq { color: #4f9dff; }
+.platform-option__icon.is-telegram { color: #38bdf8; }
+.platform-option__icon.is-discord { color: #9d8cff; }
+
+.detect-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.detect-filter-row .modal-hint {
+  margin-top: 0;
+}
+.detected-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.detected-folder {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #2c2c38;
+  background: #191920;
+}
+.detected-folder.is-checked {
+  border-color: #6366f1;
+  background: rgba(99, 102, 241, 0.08);
+}
+.detected-folder__body {
+  flex: 1;
+  min-width: 0;
+}
+.detected-folder__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.detected-folder__count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f0b35a;
+}
+.detected-folder__path {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #d4d4e4;
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  word-break: break-all;
+  line-height: 1.45;
+}
+.detected-folder__reason {
+  margin-top: 3px;
+  font-size: 11px;
+  color: #85859a;
+  line-height: 1.45;
+}
+.detected-folders__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.detected-folders__actions .ant-checkbox-wrapper {
+  font-size: 12px;
+  color: #a8a8bc;
+}
+
 /* ---------- Local sources auto discovery (import modal) ---------- */
 .local-sources {
   display: flex;

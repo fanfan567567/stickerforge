@@ -31,7 +31,7 @@ import ExportModal from '../components/modals/ExportModal';
 import { useStickerStore } from '../stores/sticker-store';
 import { useUiStore } from '../stores/ui-store';
 import { useCollectionStore } from '../stores/collection-store';
-import { FORMAT_FILTER_OPTIONS, ANIMATED_FILTER_OPTIONS, SORT_OPTIONS } from '../utils/format';
+import { FORMAT_FILTER_OPTIONS, ANIMATED_FILTER_OPTIONS, SORT_OPTIONS, PLATFORM_FILTER_OPTIONS } from '../utils/format';
 import type { Tag as TagType } from '@shared/types/tag';
 
 const BrowsePage: React.FC = () => {
@@ -114,7 +114,7 @@ const BrowsePage: React.FC = () => {
     }
   };
 
-  const isFiltered = !!(filter.format || filter.isAnimated !== undefined || filter.tagId || query);
+  const isFiltered = !!(filter.format || filter.isAnimated !== undefined || filter.tagId || filter.sourcePlatform || query);
 
   return (
     <div
@@ -212,6 +212,14 @@ const BrowsePage: React.FC = () => {
             }}
             onSearch={handleSearch}
             style={{ width: 220 }}
+          />
+          <AntSelect
+            className="platform-filter-select"
+            value={filter.sourcePlatform || ''}
+            options={PLATFORM_FILTER_OPTIONS}
+            onChange={v => setFilter({ sourcePlatform: (v || undefined) as any })}
+            style={{ width: 124 }}
+            title="按平台筛选表情包"
           />
           <AntSelect
             value={filter.format || ''}

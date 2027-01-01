@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Select, Button, Space, Progress, Alert, Typography, Tag, message, Empty } from 'antd';
+import { Modal, Select, Button, Space, Progress, Alert, Typography, Tag, message, Empty, Checkbox, Radio } from 'antd';
 import {
   FileImageOutlined,
   FolderOpenOutlined,
@@ -8,13 +8,15 @@ import {
   ImportOutlined,
   WechatOutlined,
   QqOutlined,
+  SendOutlined,
+  GlobalOutlined,
   ReloadOutlined,
   LoadingOutlined,
 } from '@ant-design/icons';
 import { PLATFORM_META, PLATFORM_ORDER } from '@shared/constants/platforms';
 import type { PlatformType } from '@shared/types/sticker';
 import type { ImportProgressEvent, ImportSummary } from '@shared/types/ipc';
-import type { LocalSourceInfo } from '@shared/types/platform';
+import type { DetectedStickerFolder } from '@shared/types/platform';
 import { useUiStore } from '../../stores/ui-store';
 import { useStickerStore } from '../../stores/sticker-store';
 import { useCollectionStore } from '../../stores/collection-store';
@@ -26,6 +28,40 @@ interface Props {
   onImported?: () => void;
 }
 
+const PLATFORM_ICONS: Record<PlatformType, React.ReactNode> = {
+  generic: <FileImageOutlined />,
+  wechat: <WechatOutlined />,
+  qq: <QqOutlined />,
+  telegram: <SendOutlined />,
+  discord: <GlobalOutlined />,
+};
+
+const PLATFORM_COLORS: Record<PlatformType, string> = {
+  generic: 'default',
+  wechat: 'green',
+  qq: 'blue',
+  telegram: 'geekblue',
+  discord: 'purple',
+};
+
+const emptySummary = (): ImportSummary => ({
+  total: 0, imported: 0, duplicates: 0, failed: 0, skipped: 0,
+  importedIds: [], errors: [], cancelled: false,
+});
+
+function mergeSummary(a: ImportSummary, b: ImportSummary): ImportSummary {
+  return {
+    total: a.total + b.total,
+    imported: a.imported + b.imported,
+    duplicates: a.duplicates + b.duplicates,
+    failed: a.failed + b.failed,
+    skipped: a.skipped + b.skipped,
+    importedIds: [...a.importedIds, ...b.importedIds],
+    errors: [...a.errors, ...b.errors].slice(0, 30),
+    cancelled: a.cancelled || b.cancelled,
+  };
+}
+
 const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported }) => {
   const settings = useUiStore(s => s.settings);
   const updateSettings = useUiStore(s => s.updateSettings);
@@ -33,25 +69,31 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
   const fetchTree = useCollectionStore(s => s.fetchTree);
 
   const [platform, setPlatform] = useState<PlatformType>('generic');
+  const [platformFilter, setPlatformFilter] = useState<'all' | PlatformType>('all');
   const [paths, setPaths] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ImportProgressEvent | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
-  const [sources, setSources] = useState<LocalSourceInfo[]>([]);
-  const [discovering, setDiscovering] = useState(false);
+  const [folders, setFolders] = useState<DetectedStickerFolder[]>([]);
+  const [detecting, setDetecting] = useState(false);
+  const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
   const [activeSource, setActiveSource] = useState<string | null>(null);
+  const [detectScope, setDetectScope] = useState<'all' | PlatformType>('all');
   const pathsRef = useRef<string[]>([]);
   pathsRef.current = paths;
 
-  const runDiscovery = async () => {
-    setDiscovering(true);
+  const runDetection = async (scope: 'all' | PlatformType = 'all') => {
+    setDetecting(true);
+    setDetectScope(scope);
     try {
-      const found = await window.api.discoverLocalSources();
-      setSources(Array.isArray(found) ? found : []);
+      const found = await window.api.detectStickerFolders(scope === 'all' ? undefined : scope);
+      const list = Array.isArray(found) ? found : [];
+      setFolders(list);
+      setSelectedFolders(prev => prev.filter(p => list.some(f => f.path === p)));
     } catch {
-      setSources([]);
+      setFolders([]);
     } finally {
-      setDiscovering(false);
+      setDetecting(false);
     }
   };
 
@@ -61,9 +103,12 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
     setProgress(null);
     setRunning(false);
     setActiveSource(null);
+    setFolders([]);
+    setSelectedFolders([]);
+    setPlatformFilter('all');
     setPlatform(settings?.lastImportPlatform || 'generic');
     setPaths(initialPaths && initialPaths.length ? Array.from(new Set(initialPaths)) : []);
-    void runDiscovery();
+    void runDetection('all');
   }, [open, initialPaths]);
 
   useEffect(() => {
@@ -87,19 +132,15 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
     if (folder) addPaths([folder]);
   };
 
-  const handleAutoFind = async () => {
-    const found = await window.api.findDefaultPaths(platform);
-    if (found.length === 0) {
-      message.info('没有在本机找到对应平台的默认表情目录，请手动选择文件夹');
-      return;
-    }
-    addPaths(found);
-    message.success(`找到 ${found.length} 个目录`);
+  const refreshLibrary = async () => {
+    await refresh();
+    await fetchTree();
+    onImported?.();
   };
 
-  const runImport = async (importPaths: string[], importPlatform: PlatformType, sourcePlatform: string | null) => {
+  const runImport = async (importPaths: string[], importPlatform: PlatformType, sourceKey: string | null) => {
     setRunning(true);
-    setActiveSource(sourcePlatform);
+    setActiveSource(sourceKey);
     setSummary(null);
     setProgress({ current: 0, total: 0, imported: 0, duplicates: 0, failed: 0 });
     try {
@@ -108,11 +149,7 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
       }
       const result = await window.api.importStickers(importPaths, importPlatform);
       setSummary(result);
-      if (result.imported > 0) {
-        await refresh();
-        await fetchTree();
-        onImported?.();
-      }
+      if (result.imported > 0) await refreshLibrary();
     } catch (err: any) {
       message.error(err?.message || '导入失败');
     } finally {
@@ -121,10 +158,41 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
     }
   };
 
-  const handleQuickImport = async (source: LocalSourceInfo) => {
-    if (running || !source.available || source.paths.length === 0) return;
-    setPlatform(source.platform);
-    await runImport(source.paths, source.platform, source.platform);
+  const handleImportFolder = async (folder: DetectedStickerFolder) => {
+    if (running || folder.count <= 0) return;
+    setPlatform(folder.platform);
+    await runImport([folder.path], folder.platform, `folder:${folder.path}`);
+  };
+
+  const handleImportSelected = async () => {
+    const selected = filteredFolders.filter(f => selectedFolders.includes(f.path));
+    if (running || selected.length === 0) return;
+    setRunning(true);
+    setActiveSource('multi');
+    setSummary(null);
+    setProgress({ current: 0, total: 0, imported: 0, duplicates: 0, failed: 0 });
+    let acc = emptySummary();
+    try {
+      for (const folder of selected) {
+        setActiveSource(`folder:${folder.path}`);
+        try {
+          const result = await window.api.importStickers([folder.path], folder.platform);
+          acc = mergeSummary(acc, result);
+          setSummary(acc);
+          if (result.imported > 0) await refreshLibrary();
+        } catch (err: any) {
+          acc = mergeSummary(acc, { ...emptySummary(), failed: 1, errors: [`${folder.path}: ${err?.message || '导入失败'}`] });
+          setSummary(acc);
+        }
+      }
+      if (acc.imported > 0) {
+        message.success(`已从 ${selected.length} 个文件夹导入 ${acc.imported} 个表情包`);
+        setSelectedFolders([]);
+      }
+    } finally {
+      setRunning(false);
+      setActiveSource(null);
+    }
   };
 
   const handleStart = async () => {
@@ -143,92 +211,191 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
   const scanning = running && (!progress || !progress.total);
   const platformDesc = PLATFORM_META[platform]?.description;
 
+  const filteredFolders = useMemo(
+    () => (platformFilter === 'all' ? folders : folders.filter(f => f.platform === platformFilter)),
+    [folders, platformFilter],
+  );
+
+  const selectedVisible = filteredFolders.filter(f => selectedFolders.includes(f.path));
+  const allVisibleSelected = filteredFolders.length > 0 && selectedVisible.length === filteredFolders.length;
+  const someVisibleSelected = selectedVisible.length > 0 && !allVisibleSelected;
+
+  const toggleFolder = (path: string, checked: boolean) => {
+    setSelectedFolders(prev => (checked ? Array.from(new Set([...prev, path])) : prev.filter(p => p !== path)));
+  };
+
+  const toggleAllVisible = (checked: boolean) => {
+    const visiblePaths = filteredFolders.map(f => f.path);
+    setSelectedFolders(prev => (checked
+      ? Array.from(new Set([...prev, ...visiblePaths]))
+      : prev.filter(p => !visiblePaths.includes(p))));
+  };
+
   return (
     <Modal
       open={open}
       onCancel={() => { if (!running) onClose(); }}
       title="导入表情包"
-      width={640}
+      width={700}
+      styles={{ body: { maxHeight: '70vh', overflowY: 'auto', paddingRight: 6 } }}
       maskClosable={!running}
       footer={null}
       destroyOnClose
     >
       <div className="modal-section">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Typography.Text strong>一键导入本机微信 / QQ 表情</Typography.Text>
-          <Button
-            type="text"
-            size="small"
-            icon={<ReloadOutlined spin={discovering} />}
-            onClick={() => void runDiscovery()}
-            disabled={running || discovering}
-          >
-            重新扫描
-          </Button>
-        </div>
-        <div className="local-sources">
-          {discovering && sources.length === 0 && (
-            <div className="modal-hint"><LoadingOutlined /> 正在查找本机微信 / QQ 表情目录...</div>
-          )}
-          {!discovering && sources.length === 0 && (
-            <div className="modal-hint">未检测到本机微信或 QQ 表情目录，可手动选择文件夹导入。</div>
-          )}
-          {sources.map(src => {
-            const Icon = src.platform === 'wechat' ? WechatOutlined : QqOutlined;
-            const isActive = activeSource === src.platform;
-            return (
-              <div
-                key={src.platform}
-                className={`local-source-card is-${src.platform}${src.available ? ' is-available' : ''}`}
-              >
-                <div className="local-source-card__icon"><Icon /></div>
-                <div className="local-source-card__body">
-                  <div className="local-source-card__title">
-                    <span>{src.displayName} 表情</span>
-                    {src.available && (
-                      <span className="local-source-card__count">找到约 {src.estimatedCount} 个</span>
-                    )}
-                  </div>
-                  <div className="local-source-card__note" title={src.paths.join('\n') || src.note}>
-                    {src.note}
-                  </div>
-                </div>
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<ImportOutlined />}
-                  loading={isActive}
-                  disabled={!src.available || (running && !isActive)}
-                  onClick={() => void handleQuickImport(src)}
-                >
-                  {isActive ? '导入中' : '一键导入'}
-                </Button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="modal-section">
-        <Typography.Text strong>或手动选择来源</Typography.Text>
-        <Select
+        <Typography.Text strong>1. 选择表情包平台选项</Typography.Text>
+        <Radio.Group
           value={platform}
-          onChange={v => setPlatform(v)}
-          style={{ width: '100%', marginTop: 8 }}
+          onChange={e => setPlatform(e.target.value)}
           disabled={running}
-          options={PLATFORM_ORDER.map(p => ({ value: p, label: PLATFORM_META[p].displayName }))}
-        />
+          style={{ width: '100%', marginTop: 8 }}
+        >
+          <div className="platform-options">
+            {PLATFORM_ORDER.map(p => (
+              <Radio key={p} value={p} className={`platform-option${platform === p ? ' is-active' : ''}`}>
+                <span className={`platform-option__icon is-${p}`}>{PLATFORM_ICONS[p]}</span>
+                <span>{PLATFORM_META[p].displayName}</span>
+              </Radio>
+            ))}
+          </div>
+        </Radio.Group>
         <div className="modal-hint">{platformDesc}</div>
       </div>
 
       <div className="modal-section">
-        <Typography.Text strong>选择图片或文件夹</Typography.Text>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <Typography.Text strong>2. 自动检测表情包在哪个文件夹</Typography.Text>
+          <Space wrap size={6}>
+            <Button
+              type="primary"
+              size="small"
+              icon={<SearchOutlined />}
+              loading={detecting && detectScope === 'all'}
+              onClick={() => void runDetection('all')}
+              disabled={running || (detecting && detectScope !== 'all')}
+            >
+              自动检测全部文件夹
+            </Button>
+            <Button
+              size="small"
+              icon={<SearchOutlined />}
+              loading={detecting && detectScope === platform}
+              onClick={() => void runDetection(platform)}
+              disabled={running || (detecting && detectScope !== platform)}
+            >
+              只检测{PLATFORM_META[platform].displayName}
+            </Button>
+          </Space>
+        </div>
+
+        <div className="detect-filter-row">
+          <span className="modal-hint">显示平台：</span>
+          <Select
+            size="small"
+            value={platformFilter}
+            onChange={v => setPlatformFilter(v)}
+            style={{ width: 150 }}
+            options={[
+              { value: 'all', label: '全部平台' },
+              ...PLATFORM_ORDER.map(p => ({ value: p, label: PLATFORM_META[p].displayName })),
+            ]}
+          />
+          {!detecting && (
+            <span className="modal-hint">
+              共检测到 {folders.length} 个文件夹{platformFilter !== 'all' ? `，当前平台 ${filteredFolders.length} 个` : ''}
+            </span>
+          )}
+        </div>
+
+        <div className="detected-folders">
+          {detecting && folders.length === 0 && (
+            <div className="modal-hint"><LoadingOutlined /> 正在检测表情包所在的文件夹，请稍候...</div>
+          )}
+          {!detecting && folders.length === 0 && (
+            <div className="modal-hint">
+              没有自动检测到表情包文件夹。可以切换上方平台选项后点「只检测{PLATFORM_META[platform].displayName}」，或手动选择文件夹。
+            </div>
+          )}
+          {!detecting && folders.length > 0 && filteredFolders.length === 0 && (
+            <div className="modal-hint">
+              没有检测到「{PLATFORM_META[platformFilter as PlatformType].displayName}」平台的文件夹，可切回「全部平台」或点击「只检测{PLATFORM_META[platform].displayName}」。
+            </div>
+          )}
+          {filteredFolders.map(folder => {
+            const checked = selectedFolders.includes(folder.path);
+            const isActive = activeSource === `folder:${folder.path}`;
+            return (
+              <div key={folder.path} className={`detected-folder is-${folder.platform}${checked ? ' is-checked' : ''}`}>
+                <Checkbox
+                  checked={checked}
+                  onChange={e => toggleFolder(folder.path, e.target.checked)}
+                  disabled={running}
+                />
+                <div className="detected-folder__body">
+                  <div className="detected-folder__head">
+                    <Tag color={PLATFORM_COLORS[folder.platform]}>{folder.displayName}</Tag>
+                    <span className="detected-folder__count">约 {folder.count} 个</span>
+                    {folder.known && <Tag color="green">自动发现</Tag>}
+                  </div>
+                  <div className="detected-folder__path" title={folder.path}>{folder.path}</div>
+                  <div className="detected-folder__reason" title={folder.reason}>{folder.reason}</div>
+                </div>
+                <Space direction="vertical" size={4}>
+                  <Button
+                    size="small"
+                    type="primary"
+                    icon={<ImportOutlined />}
+                    loading={isActive}
+                    disabled={running && !isActive}
+                    onClick={() => void handleImportFolder(folder)}
+                  >
+                    {isActive ? '导入中' : '导入'}
+                  </Button>
+                  <Button
+                    size="small"
+                    icon={<FolderOpenOutlined />}
+                    disabled={running}
+                    onClick={() => void window.api.openPath(folder.path)}
+                  >
+                    打开
+                  </Button>
+                </Space>
+              </div>
+            );
+          })}
+        </div>
+
+        {filteredFolders.length > 0 && (
+          <div className="detected-folders__actions">
+            <Checkbox
+              checked={allVisibleSelected}
+              indeterminate={someVisibleSelected}
+              onChange={e => toggleAllVisible(e.target.checked)}
+              disabled={running}
+            >
+              全选当前列表（{selectedVisible.length} / {filteredFolders.length}）
+            </Checkbox>
+            <Button
+              type="primary"
+              icon={<ImportOutlined />}
+              loading={activeSource === 'multi'}
+              disabled={selectedVisible.length === 0 || (running && activeSource !== 'multi')}
+              onClick={() => void handleImportSelected()}
+            >
+              导入选中的 {selectedVisible.length} 个文件夹
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className="modal-section">
+        <Typography.Text strong>3. 或手动选择图片 / 文件夹</Typography.Text>
         <Space wrap style={{ marginTop: 8 }}>
           <Button icon={<FileImageOutlined />} onClick={handlePickFiles} disabled={running}>选择图片文件</Button>
           <Button icon={<FolderOpenOutlined />} onClick={handlePickFolder} disabled={running}>选择文件夹</Button>
-          {(platform === 'wechat' || platform === 'qq') && (
-            <Button icon={<SearchOutlined />} onClick={handleAutoFind} disabled={running}>自动查找本机目录</Button>
-          )}
+          <Button icon={<ReloadOutlined />} onClick={() => void runDetection('all')} disabled={running || detecting}>
+            重新检测全部
+          </Button>
         </Space>
 
         <div className="import-paths">
@@ -250,7 +417,7 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
           )}
         </div>
         <div className="modal-hint">
-          支持的格式：GIF、PNG、APNG、WebP、JPG、BMP、TIFF、AVIF；重复的表情会自动跳过。
+          手动选择的文件会按上方选中的平台（{PLATFORM_META[platform].displayName}）导入。支持的格式：GIF、PNG、APNG、WebP、JPG、BMP、TIFF、AVIF；重复的表情会自动跳过。
         </div>
       </div>
 
@@ -304,9 +471,9 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
           icon={<ImportOutlined />}
           onClick={handleStart}
           loading={running}
-          disabled={paths.length === 0 || (!!summary && summary.imported > 0 && paths.length === 0)}
+          disabled={paths.length === 0}
         >
-          {summary ? '再导入一次' : '开始导入'}
+          {summary ? '再导入一次' : '导入手动选择的项目'}
         </Button>
       </div>
     </Modal>

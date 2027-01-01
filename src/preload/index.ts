@@ -60,6 +60,7 @@ const api = {
   exportStickers: (req: unknown) => ipcRenderer.invoke('export:start', req),
   findDefaultPaths: (platform: string) => ipcRenderer.invoke('platform:default-paths', platform),
   discoverLocalSources: () => ipcRenderer.invoke('platform:discover-local'),
+  detectStickerFolders: (platform?: string) => ipcRenderer.invoke('platform:detect-folders', platform),
   sendStickerToPlatform: (stickerId: string, platform: 'wechat' | 'qq') =>
     ipcRenderer.invoke('platform:send', stickerId, platform),
 
