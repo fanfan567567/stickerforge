@@ -177,6 +177,24 @@ describe('services end-to-end', () => {
     expect(res.sizeAfter).toBeGreaterThan(0);
   });
 
+  it('tracks usage counts and sorts by usage by default', async () => {
+    stickerService.recordUsage([importedIds[2]]);
+    stickerService.recordUsage([importedIds[2], importedIds[1]]);
+    const byUsage = stickerService.getStickers({ offset: 0, limit: 10 });
+    expect(byUsage.items[0].id).toBe(importedIds[2]);
+    expect(byUsage.items[0].usageCount).toBe(2);
+    expect(byUsage.items[0].lastUsedAt).toBeTruthy();
+    expect(byUsage.items[1].id).toBe(importedIds[1]);
+    expect(byUsage.items[1].usageCount).toBe(1);
+    expect(byUsage.items[3].usageCount).toBe(0);
+
+    const explicit = stickerService.getStickers({ offset: 0, limit: 10, sortBy: 'usage' });
+    expect(explicit.items[0].id).toBe(importedIds[2]);
+    const recent = stickerService.getStickers({ offset: 0, limit: 10, sortBy: 'recent' });
+    expect(recent.items).toHaveLength(4);
+    saveDb();
+  });
+
   it('deletes stickers and removes files from disk', async () => {
     const target = stickerService.getStickerById(importedIds[0])!;
     stickerService.deleteStickers([importedIds[0]]);

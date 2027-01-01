@@ -19,14 +19,14 @@ export const PLATFORM_META: Record<PlatformType, PlatformMeta> = {
   wechat: {
     type: 'wechat',
     displayName: '微信',
-    description: '微信自定义表情目录（CustomEmoticons，GIF / PNG / JPG）',
-    keywords: ['customemoticons', 'wechat'],
+    description: '微信自定义表情（支持 4.x 加密表情自动解密，动态 wxgf 转为 GIF）',
+    keywords: ['customemoticons', 'wechat', 'xwechat_files', 'business', 'emoticon'],
   },
   qq: {
     type: 'qq',
     displayName: 'QQ',
-    description: 'QQ 表情目录（CustomFace / Image，GIF / PNG / JPG）',
-    keywords: ['customface', 'qq', 'tencent'],
+    description: 'QQ 收藏表情（NTQQ personal_emoji/Ori 原件或旧版 CustomFace）',
+    keywords: ['customface', 'qq', 'tencent', 'personal_emoji'],
   },
   telegram: {
     type: 'telegram',

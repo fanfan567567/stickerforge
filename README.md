@@ -4,7 +4,23 @@
 
 ![表情包库](docs/screenshot-library.jpg)
 
+![导入表情包](docs/screenshot-import.jpg)
+
 ![表情详情](docs/screenshot-detail.jpg)
+
+## v1.2.0 新增：本机微信 / QQ 表情自动发现、使用次数排序、一键发送
+
+- **一键发现并导入本机表情**
+  - 打开「导入表情包」后自动扫描本机：微信 4.x 自定义表情（`xwechat_files/<账号>/business/emoticon`）与 QQ 收藏表情（NTQQ `personal_emoji/Ori`），显示各自找到的数量，点「一键导入」即可全部入库；也兼容旧版微信 `CustomEmoticons` 与 QQ `CustomFace`。
+  - **微信 4.x 加密表情离线解密**：读取本机 `kvcomm` 中的 code 派生密钥（AES-128-CBC，无需读取微信内存、无需登录状态注入）；加密的 `wxgf`（微信 HEVC 动态表情）自动调用本机 ffmpeg 转成 GIF，转换失败时自动回退为已解密的缩略图；本机实测 586 个表情全部解密成功（其中 528 个 wxgf 转为 GIF）。
+  - QQ NTQQ 只读取 `Ori` 原件并跳过 `Thumb` 缩略图与 `emoji-recv`，避免重复导入。
+- **按使用次数排序**
+  - 每个表情记录使用次数与最近使用时间；复制图片、发送到微信/QQ、导出时自动 +1。
+  - 表情库默认按「使用次数最多」排序，工具栏可切换按使用次数 / 最近导入 / 最早导入 / 名称 / 文件大小；卡片与列表都显示使用次数，详情页显示最近使用时间。
+- **发送到微信 / QQ**
+  - 选中表情后点「发送到微信」或「发送到 QQ」（详情弹窗同样提供按钮）：软件把表情图片写入剪贴板并自动把运行中的微信 / QQ 主窗口切到前台，在聊天框按 Ctrl+V 即可发送；窗口未打开时会提示手动打开后粘贴。
+  - 也支持命令行无窗口导入：`StickerForge.exe --import-local [wechat|qq]`。
+- **测试**：新增本机适配器测试（微信 4.x 加密样本解密、QQ 去重、来源发现）与使用次数排序测试，共 19 项测试全部通过。
 
 ## v1.1.0 优化内容
 
@@ -58,8 +74,8 @@
 
 在 [Releases](../../releases) 下载：
 
-- `StickerForge-1.1.0-Setup.exe`：Windows 安装版（可选安装目录，创建桌面和开始菜单快捷方式）。
-- `StickerForge-1.1.0-Portable.exe`：免安装便携版，双击即用。
+- `StickerForge-1.2.0-Setup.exe`：Windows 安装版（可选安装目录，创建桌面和开始菜单快捷方式）。
+- `StickerForge-1.2.0-Portable.exe`：免安装便携版，双击即用。
 
 系统要求：Windows 10/11 x64。
 

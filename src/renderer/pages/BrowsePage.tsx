@@ -20,6 +20,8 @@ import {
   CloseCircleOutlined,
   FolderOutlined,
   ImportOutlined,
+  WechatOutlined,
+  QqOutlined,
 } from '@ant-design/icons';
 import { useParams, useNavigate } from 'react-router-dom';
 import StickerGrid from '../components/sticker/StickerGrid';
@@ -29,7 +31,7 @@ import ExportModal from '../components/modals/ExportModal';
 import { useStickerStore } from '../stores/sticker-store';
 import { useUiStore } from '../stores/ui-store';
 import { useCollectionStore } from '../stores/collection-store';
-import { FORMAT_FILTER_OPTIONS, ANIMATED_FILTER_OPTIONS } from '../utils/format';
+import { FORMAT_FILTER_OPTIONS, ANIMATED_FILTER_OPTIONS, SORT_OPTIONS } from '../utils/format';
 import type { Tag as TagType } from '@shared/types/tag';
 
 const BrowsePage: React.FC = () => {
@@ -52,6 +54,7 @@ const BrowsePage: React.FC = () => {
   const [pendingPaths, setPendingPaths] = useState<string[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [searchText, setSearchText] = useState(query);
+  const [sending, setSending] = useState<'wechat' | 'qq' | null>(null);
 
   // Initial load + react to route collection change
   useEffect(() => {
@@ -90,6 +93,25 @@ const BrowsePage: React.FC = () => {
     clearSelection();
     void refresh();
     antMessage.success('已从合集移除');
+  };
+
+  const handleQuickSend = async (target: 'wechat' | 'qq') => {
+    if (selectedIds.length !== 1) return;
+    setSending(target);
+    try {
+      const res = await window.api.sendStickerToPlatform(selectedIds[0], target);
+      if (res.ok) {
+        if (res.focused) antMessage.success(res.note || '已复制并切换窗口，按 Ctrl+V 发送');
+        else antMessage.info({ content: res.note || '已复制到剪贴板，请在聊天窗口粘贴', duration: 5 });
+        void refresh();
+      } else {
+        antMessage.error(res.error || '发送失败');
+      }
+    } catch (err: any) {
+      antMessage.error(err?.message || '发送失败');
+    } finally {
+      setSending(null);
+    }
   };
 
   const isFiltered = !!(filter.format || filter.isAnimated !== undefined || filter.tagId || query);
@@ -136,6 +158,24 @@ const BrowsePage: React.FC = () => {
           </AntButton>
           <AntButton icon={<ExportOutlined />} disabled={selectedIds.length === 0} onClick={() => setExportOpen(true)}>
             导出 {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
+          </AntButton>
+          <AntButton
+            icon={<WechatOutlined />}
+            disabled={selectedIds.length !== 1}
+            loading={sending === 'wechat'}
+            onClick={() => handleQuickSend('wechat')}
+            title={selectedIds.length > 1 ? '一次只能向微信发送一个表情' : '复制该表情并切换到微信窗口，按 Ctrl+V 发送'}
+          >
+            发送到微信
+          </AntButton>
+          <AntButton
+            icon={<QqOutlined />}
+            disabled={selectedIds.length !== 1}
+            loading={sending === 'qq'}
+            onClick={() => handleQuickSend('qq')}
+            title={selectedIds.length > 1 ? '一次只能向 QQ 发送一个表情' : '复制该表情并切换到 QQ 窗口，按 Ctrl+V 发送'}
+          >
+            发送到 QQ
           </AntButton>
           {collectionId ? (
             <AntButton icon={<CloseCircleOutlined />} disabled={selectedIds.length === 0} onClick={handleRemoveFromCollection}>
@@ -200,6 +240,13 @@ const BrowsePage: React.FC = () => {
               清空筛选
             </AntButton>
           )}
+          <AntSelect
+            value={filter.sortBy || 'usage'}
+            options={SORT_OPTIONS}
+            onChange={v => setFilter({ sortBy: v as any })}
+            style={{ width: 132 }}
+            title="排序方式"
+          />
           <AntButton
             type={viewMode === 'grid' ? 'primary' : 'default'}
             icon={<GridIcon />}

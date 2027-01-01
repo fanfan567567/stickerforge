@@ -59,6 +59,9 @@ const api = {
   cancelImport: () => ipcRenderer.invoke('import:cancel'),
   exportStickers: (req: unknown) => ipcRenderer.invoke('export:start', req),
   findDefaultPaths: (platform: string) => ipcRenderer.invoke('platform:default-paths', platform),
+  discoverLocalSources: () => ipcRenderer.invoke('platform:discover-local'),
+  sendStickerToPlatform: (stickerId: string, platform: 'wechat' | 'qq') =>
+    ipcRenderer.invoke('platform:send', stickerId, platform),
 
   // Dialogs / filesystem bridge
   openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),

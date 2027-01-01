@@ -35,6 +35,9 @@ const StickerCard: React.FC<Props> = ({ sticker, selected, onToggleSelect, onOpe
         </div>
         <div className="sticker-row__meta">{sticker.isAnimated ? `${sticker.frameCount} 帧` : '静态'}</div>
         <div className="sticker-row__meta">{formatBytes(sticker.fileSize)}</div>
+        <div className="sticker-row__meta sticker-row__usage" title={`已使用 ${sticker.usageCount || 0} 次`}>
+          使用 {sticker.usageCount || 0} 次
+        </div>
       </div>
     );
   }
@@ -72,6 +75,9 @@ const StickerCard: React.FC<Props> = ({ sticker, selected, onToggleSelect, onOpe
         <div className="sticker-card__meta">
           <span className="sticker-card__tag">{formatLabel(sticker.format)}</span>
           <span>{formatBytes(sticker.fileSize)}</span>
+          <span className="sticker-card__usage" title={`已使用 ${sticker.usageCount || 0} 次`}>
+            {sticker.usageCount > 0 ? `用 ${sticker.usageCount} 次` : '未用'}
+          </span>
         </div>
       </div>
     </div>

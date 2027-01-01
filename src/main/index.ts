@@ -1,7 +1,7 @@
 import { app, BrowserWindow, protocol, shell, Menu, nativeImage } from 'electron';
 import { join } from 'path';
-import { initIpc } from './ipc';
-import { closeDb, stopAutoSave } from './db';
+import { initIpc, importLocalSources } from './ipc';
+import { closeDb, stopAutoSave, saveDb } from './db';
 
 // Custom protocol must be registered as privileged before app is ready
 protocol.registerSchemesAsPrivileged([
@@ -91,6 +91,28 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
+
+    // Headless mode: `StickerForge.exe --import-local [wechat|qq]` imports local stickers and exits.
+    if (process.argv.includes('--import-local')) {
+      try {
+        const platforms = process.argv
+          .filter((a) => a === 'wechat' || a === 'qq')
+          .map((a) => a as 'wechat' | 'qq');
+        const results = await importLocalSources(platforms.length > 0 ? platforms : undefined);
+        for (const r of results) {
+          const s: any = r.summary;
+          console.log(`[import-local] ${r.platform}: total=${s?.total} imported=${s?.imported} duplicates=${s?.duplicates} skipped=${s?.skipped} failed=${s?.failed}${s?.errors?.length ? ` errors=${JSON.stringify(s.errors)}` : ''}`);
+        }
+        saveDb();
+        closeDb();
+        app.exit(0);
+      } catch (err) {
+        console.error('[import-local] failed:', err);
+        app.exit(1);
+      }
+      return;
+    }
+
     await initIpc();
     createWindow();
 

@@ -41,7 +41,7 @@ export class StickerRepository {
     const limit = Math.max(1, Math.min(1000, opts.limit || 100));
     const offset = Math.max(0, opts.offset || 0);
     const dataStmt = this.db.prepare(
-      `SELECT * FROM stickers ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+      `SELECT * FROM stickers ${where} ${this.buildOrderBy(opts.sortBy)} LIMIT ? OFFSET ?`,
     );
     dataStmt.bind([...params, limit, offset]);
     const items: Sticker[] = [];
@@ -61,7 +61,7 @@ export class StickerRepository {
     const limit = Math.max(1, Math.min(1000, opts?.limit || 500));
 
     const stmt = this.db.prepare(
-      `SELECT * FROM stickers ${fullWhere} ORDER BY created_at DESC, id DESC LIMIT ${limit}`,
+      `SELECT * FROM stickers ${fullWhere} ${this.buildOrderBy(opts?.sortBy)} LIMIT ${limit}`,
     );
     stmt.bind([...params, searchTerm, searchTerm, searchTerm]);
     const results: Sticker[] = [];
@@ -137,6 +137,34 @@ export class StickerRepository {
     this.db.run(`DELETE FROM stickers WHERE id IN (${placeholders})`, ids);
   }
 
+  /** Increments usage_count and updates last_used_at for the given stickers. */
+  incrementUsage(ids: string[]): void {
+    if (ids.length === 0) return;
+    const placeholders = ids.map(() => '?').join(',');
+    const now = new Date().toISOString();
+    this.db.run(
+      `UPDATE stickers SET usage_count = usage_count + 1, last_used_at = ?, updated_at = datetime('now') WHERE id IN (${placeholders})`,
+      [now, ...ids],
+    );
+  }
+
+  private buildOrderBy(sortBy?: string): string {
+    switch (sortBy) {
+      case 'recent':
+        return 'ORDER BY created_at DESC, id DESC';
+      case 'oldest':
+        return 'ORDER BY created_at ASC, id ASC';
+      case 'name':
+        return 'ORDER BY name COLLATE NOCASE ASC, id ASC';
+      case 'size':
+        return 'ORDER BY file_size DESC, id DESC';
+      case 'usage':
+      default:
+        // Default: most-used stickers first, then most recently used / newest
+        return 'ORDER BY usage_count DESC, last_used_at DESC, created_at DESC, id DESC';
+    }
+  }
+
   count(opts?: FilterOpts): number {
     const { where, params } = this.buildWhere(opts || {});
     const stmt = this.db.prepare(`SELECT COUNT(*) as cnt FROM stickers ${where}`);
@@ -207,6 +235,8 @@ export class StickerRepository {
       sourcePlatform: row.source_platform as Sticker['sourcePlatform'],
       fileHash: row.file_hash as string,
       metadataJson: row.metadata_json as string,
+      usageCount: Number(row.usage_count ?? 0),
+      lastUsedAt: (row.last_used_at as string | null) ?? null,
       createdAt: row.created_at as string,
       updatedAt: row.updated_at as string,
     };

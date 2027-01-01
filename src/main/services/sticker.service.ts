@@ -61,6 +61,11 @@ export class StickerService {
     return this.stickerRepo.findByHash(hash);
   }
 
+  /** Records that the stickers were used (copied / sent / exported). */
+  recordUsage(ids: string[]): void {
+    this.stickerRepo.incrementUsage(ids);
+  }
+
   // Import
   async importSticker(
     sourcePath: string,

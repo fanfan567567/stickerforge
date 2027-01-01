@@ -6,6 +6,8 @@ import {
   FolderOpenOutlined,
   DeleteOutlined,
   CheckOutlined,
+  WechatOutlined,
+  QqOutlined,
 } from '@ant-design/icons';
 import type { Sticker } from '@shared/types/sticker';
 import type { Tag as TagType } from '@shared/types/tag';
@@ -25,6 +27,7 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
   const [tagNames, setTagNames] = useState<string[]>([]);
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
   const [savingName, setSavingName] = useState(false);
+  const [sendingTo, setSendingTo] = useState<'wechat' | 'qq' | null>(null);
 
   const { deleteStickers, updateLocalSticker } = useStickerStore();
   const { collections, fetchTree, addStickers, removeStickers } = useCollectionStore();
@@ -119,8 +122,35 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
   const handleCopy = async () => {
     if (!sticker) return;
     const res = await window.api.copyStickerImage(sticker.id);
-    if (res.ok) message.success('已复制到剪贴板，可直接粘贴到聊天窗口');
-    else message.error(res.error || '复制失败');
+    if (res.ok) {
+      message.success('已复制到剪贴板，可直接粘贴到聊天窗口');
+      const fresh = await window.api.getStickerById(sticker.id);
+      if (fresh) { setSticker(fresh); updateLocalSticker(fresh); }
+      void useStickerStore.getState().refresh();
+    } else {
+      message.error(res.error || '复制失败');
+    }
+  };
+
+  const handleSendTo = async (target: 'wechat' | 'qq') => {
+    if (!sticker) return;
+    setSendingTo(target);
+    try {
+      const res = await window.api.sendStickerToPlatform(sticker.id, target);
+      if (res.ok) {
+        if (res.focused) message.success(res.note || '已复制并切换窗口，按 Ctrl+V 粘贴发送');
+        else message.info({ content: res.note || '已复制到剪贴板，请在聊天窗口粘贴', duration: 5 });
+        const fresh = await window.api.getStickerById(sticker.id);
+        if (fresh) { setSticker(fresh); updateLocalSticker(fresh); }
+        void useStickerStore.getState().refresh();
+      } else {
+        message.error(res.error || '发送失败');
+      }
+    } catch (err: any) {
+      message.error(err?.message || '发送失败');
+    } finally {
+      setSendingTo(null);
+    }
   };
 
   const handleSaveAs = async () => {
@@ -216,6 +246,8 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
               <Descriptions.Item label="时长">{formatDuration(sticker.durationMs)}</Descriptions.Item>
               <Descriptions.Item label="大小">{formatBytes(sticker.fileSize)}</Descriptions.Item>
               <Descriptions.Item label="来源">{sticker.sourcePlatform || '本地'}</Descriptions.Item>
+              <Descriptions.Item label="使用次数">{sticker.usageCount || 0} 次</Descriptions.Item>
+              <Descriptions.Item label="最近使用">{formatDateTime(sticker.lastUsedAt)}</Descriptions.Item>
               <Descriptions.Item label="导入时间" span={2}>{formatDateTime(sticker.createdAt)}</Descriptions.Item>
               {sticker.originalName && (
                 <Descriptions.Item label="原始文件" span={2}>{sticker.originalName}</Descriptions.Item>
@@ -223,6 +255,23 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
             </Descriptions>
 
             <Space wrap style={{ marginTop: 16 }}>
+              <Button
+                type="primary"
+                icon={<WechatOutlined />}
+                loading={sendingTo === 'wechat'}
+                onClick={() => handleSendTo('wechat')}
+              >
+                发送到微信
+              </Button>
+              <Button
+                type="primary"
+                icon={<QqOutlined />}
+                loading={sendingTo === 'qq'}
+                onClick={() => handleSendTo('qq')}
+                style={{ background: '#3b82f6' }}
+              >
+                发送到 QQ
+              </Button>
               <Button icon={<CopyOutlined />} onClick={handleCopy}>复制图片</Button>
               <Button icon={<SaveOutlined />} onClick={handleSaveAs}>另存为</Button>
               <Button icon={<FolderOpenOutlined />} onClick={() => window.api.revealSticker(sticker.id)}>
@@ -232,6 +281,9 @@ const StickerDetailModal: React.FC<Props> = ({ stickerId, onClose }) => {
                 <Button danger icon={<DeleteOutlined />}>删除</Button>
               </Popconfirm>
             </Space>
+            <div className="modal-hint" style={{ marginTop: 8 }}>
+              发送到微信 / QQ：自动把表情图片复制到剪贴板并切到对应窗口，在聊天框按 Ctrl+V 即可发送（每次发送会计入使用次数）。
+            </div>
           </div>
         </div>
       )}

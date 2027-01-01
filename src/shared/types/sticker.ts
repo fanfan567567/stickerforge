@@ -42,6 +42,9 @@ export interface Sticker {
   sourcePlatform: PlatformType | null;
   fileHash: string;
   metadataJson: string;
+  /** How many times the sticker has been copied / sent / exported */
+  usageCount: number;
+  lastUsedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -73,6 +76,8 @@ export interface PaginationOpts {
   limit: number;
 }
 
+export type StickerSortBy = 'usage' | 'recent' | 'oldest' | 'name' | 'size';
+
 export interface FilterOpts {
   format?: ImageFormat;
   isAnimated?: boolean;
@@ -81,6 +86,7 @@ export interface FilterOpts {
   tagId?: string;
   dateFrom?: string;
   dateTo?: string;
+  sortBy?: StickerSortBy;
 }
 
 export interface PaginatedResult<T> {

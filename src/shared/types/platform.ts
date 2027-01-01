@@ -21,7 +21,10 @@ export interface IPlatformAdapter {
   readonly displayName: string;
   readonly supportedImportFormats: ImageFormat[];
 
-  scan(sourcePath: string): Promise<PlatformImportResult>;
+  scan(
+    sourcePath: string,
+    onProgress?: (done: number, total: number, label?: string) => void,
+  ): Promise<PlatformImportResult>;
   canHandle(sourcePath: string): boolean;
 }
 
@@ -67,4 +70,27 @@ export interface ExportSummary {
   failed: number;
   outputDir: string;
   items: ExportItemResult[];
+}
+
+/** A local account/source discovered automatically on this computer. */
+export interface LocalSourceInfo {
+  platform: 'wechat' | 'qq';
+  displayName: string;
+  /** Directories that can be passed to import:start */
+  paths: string[];
+  /** Approximate number of stickers that can be imported */
+  estimatedCount: number;
+  /** Extra information for the UI (e.g. encrypted storage / login requirement) */
+  note?: string;
+  available: boolean;
+}
+
+/** Result of copying a sticker to the clipboard and bringing WeChat/QQ to front. */
+export interface SendToPlatformResult {
+  ok: boolean;
+  error?: string;
+  /** Whether a running WeChat/QQ window was brought to the foreground */
+  focused?: boolean;
+  /** Extra guidance shown to the user */
+  note?: string;
 }

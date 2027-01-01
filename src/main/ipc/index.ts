@@ -5,15 +5,16 @@ import { CollectionService } from '../services/collection.service';
 import { ImportService } from '../services/import.service';
 import { ExportService } from '../services/export.service';
 import { ConversionService } from '../services/conversion.service';
-import { registerAdapters, findDefaultPaths } from '../adapters';
+import { registerAdapters, findDefaultPaths, discoverLocalSources } from '../adapters';
 import { ensureDirs, PATHS } from '../utils/paths';
 import { existsSync, readFileSync, copyFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
+import { execFile } from 'child_process';
 import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
-import type { ExportRequest } from '@shared/types/platform';
+import type { ExportRequest, SendToPlatformResult } from '@shared/types/platform';
 import type { ConvertRequest } from '@shared/types/ipc';
 import type { Database } from 'sql.js';
 
@@ -47,6 +48,77 @@ function sendToAll(channel: string, payload: unknown): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(channel, payload);
   }
+}
+
+/** Loads a sticker file into an Electron NativeImage suitable for the clipboard (first frame for animations). */
+async function loadClipboardImage(filePath: string): Promise<Electron.NativeImage | null> {
+  try {
+    const buffer = readFileSync(filePath);
+    let image = nativeImage.createFromBuffer(buffer);
+    if (image.isEmpty()) {
+      const sharp = (await import('sharp')).default;
+      const png = await sharp(buffer, { animated: false }).png().toBuffer();
+      image = nativeImage.createFromBuffer(png);
+    }
+    return image.isEmpty() ? null : image;
+  } catch {
+    return null;
+  }
+}
+
+/** Brings a running WeChat / QQ main window to the foreground using PowerShell + user32. */
+function focusPlatformWindow(platform: 'wechat' | 'qq'): Promise<boolean> {
+  return new Promise((resolvePromise) => {
+    if (process.platform !== 'win32') { resolvePromise(false); return; }
+    const names = platform === 'wechat' ? '@("Weixin","WeChat")' : '@("QQ")';
+    const script = [
+      'Add-Type @"',
+      'using System;',
+      'using System.Runtime.InteropServices;',
+      'public class SfWinFocus {',
+      '  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);',
+      '  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);',
+      '  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);',
+      '  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);',
+      '}',
+      '"@',
+      `$p = Get-Process -Name ${names} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1`,
+      'if ($null -eq $p) { Write-Output "NO_WINDOW"; exit 0 }',
+      '$h = $p.MainWindowHandle',
+      'if ([SfWinFocus]::IsIconic($h)) { [SfWinFocus]::ShowWindowAsync($h, 9) | Out-Null }',
+      '[SfWinFocus]::BringWindowToTop($h) | Out-Null',
+      '[SfWinFocus]::SetForegroundWindow($h) | Out-Null',
+      'Write-Output "FOCUSED"',
+    ].join('\n');
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const psExe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    try {
+      execFile(psExe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], { timeout: 6000, windowsHide: true }, (err, stdout) => {
+        if (err) { resolvePromise(false); return; }
+        resolvePromise(String(stdout).includes('FOCUSED'));
+      });
+    } catch {
+      resolvePromise(false);
+    }
+  });
+}
+
+/**
+ * Imports every discovered local WeChat / QQ sticker source into the current library.
+ * Used by the `--import-local` command-line flag (headless, no window).
+ */
+export async function importLocalSources(platforms?: PlatformType[]): Promise<Array<{ platform: string; summary: unknown }>> {
+  await initIpc();
+  const sources = discoverLocalSources().filter(
+    (s) => s.available && s.paths.length > 0 && (!platforms || platforms.includes(s.platform)),
+  );
+  const results: Array<{ platform: string; summary: unknown }> = [];
+  for (const s of sources) {
+    const summary = await importService.importFromPaths(s.paths, s.platform);
+    results.push({ platform: s.platform, summary });
+  }
+  saveDb();
+  return results;
 }
 
 export async function initIpc(): Promise<void> {
@@ -178,18 +250,38 @@ export async function initIpc(): Promise<void> {
     const s = stickerService.getStickerById(id);
     if (!s || !existsSync(s.filePath)) return { ok: false, error: '文件不存在' };
     try {
-      const buffer = readFileSync(s.filePath);
-      let image = nativeImage.createFromBuffer(buffer);
-      if (image.isEmpty()) {
-        const sharp = (await import('sharp')).default;
-        const png = await sharp(buffer).png().toBuffer();
-        image = nativeImage.createFromBuffer(png);
-      }
-      if (image.isEmpty()) return { ok: false, error: '无法复制该格式' };
+      const image = await loadClipboardImage(s.filePath);
+      if (!image) return { ok: false, error: '无法复制该格式' };
       clipboard.writeImage(image);
+      stickerService.recordUsage([id]);
+      saveDb();
       return { ok: true };
     } catch (err: any) {
       return { ok: false, error: err?.message || '复制失败' };
+    }
+  });
+
+  /** Copy a sticker as image to the clipboard and bring WeChat / QQ to the foreground so the user can press Ctrl+V. */
+  ipcMain.handle('platform:send', async (_e, stickerId: string, platform: 'wechat' | 'qq'): Promise<SendToPlatformResult> => {
+    const label = platform === 'wechat' ? '微信' : 'QQ';
+    const s = stickerService.getStickerById(stickerId);
+    if (!s || !existsSync(s.filePath)) return { ok: false, error: '表情包文件不存在' };
+    try {
+      const image = await loadClipboardImage(s.filePath);
+      if (!image) return { ok: false, error: '该表情格式无法放入剪贴板' };
+      clipboard.writeImage(image);
+      stickerService.recordUsage([stickerId]);
+      saveDb();
+      const focused = await focusPlatformWindow(platform);
+      return {
+        ok: true,
+        focused,
+        note: focused
+          ? `已复制到剪贴板并切换到${label}，在聊天框按 Ctrl+V 粘贴发送`
+          : `已复制到剪贴板。未检测到运行中的${label}窗口，请打开${label}后在聊天框按 Ctrl+V 粘贴`,
+      };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || '发送失败' };
     }
   });
 
@@ -274,11 +366,30 @@ export async function initIpc(): Promise<void> {
       appSettings = { ...appSettings, lastExportDir: req.outputDir };
       persistSettings();
     }
+    try {
+      const exportedIds = (summary.items || [])
+        .filter((it: any) => it.ok && !it.skipped && it.stickerId)
+        .map((it: any) => it.stickerId as string);
+      if (exportedIds.length > 0) {
+        stickerService.recordUsage(exportedIds);
+        saveDb();
+      }
+    } catch { /* usage tracking is best-effort */ }
     return summary;
   });
 
   ipcMain.handle('platform:default-paths', (_e, platform: PlatformType) => {
     return findDefaultPaths(platform);
+  });
+
+  /** Auto-discover local WeChat / QQ emoticon folders and estimate counts. */
+  ipcMain.handle('platform:discover-local', () => {
+    try {
+      return discoverLocalSources();
+    } catch (err) {
+      console.error('[discover-local] failed', err);
+      return [];
+    }
   });
 
   // --- File Dialogs ---

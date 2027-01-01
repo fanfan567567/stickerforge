@@ -5,6 +5,7 @@ import { TelegramAdapter } from './telegram.adapter';
 import { QQAdapter } from './qq.adapter';
 import { DiscordAdapter } from './discord.adapter';
 import type { PlatformType } from '@shared/types/sticker';
+import type { LocalSourceInfo } from '@shared/types/platform';
 
 let registered = false;
 
@@ -26,6 +27,60 @@ export function findDefaultPaths(platform: PlatformType): string[] {
     case 'qq': return QQAdapter.findDefaultPaths();
     default: return [];
   }
+}
+
+/** Discovers logged-in WeChat / QQ sticker sources on this computer with estimated counts. */
+export function discoverLocalSources(): LocalSourceInfo[] {
+  registerAdapters();
+  const result: LocalSourceInfo[] = [];
+
+  const wxPaths = WeChatAdapter.findDefaultPaths();
+  if (wxPaths.length > 0) {
+    const count = wxPaths.reduce((sum, p) => sum + WeChatAdapter.countStickers(p), 0);
+    const isV4 = wxPaths.some((p) => p.replace(/\\/g, '/').toLowerCase().includes('/business/emoticon'));
+    result.push({
+      platform: 'wechat',
+      displayName: '微信',
+      paths: wxPaths,
+      estimatedCount: count,
+      available: count > 0,
+      note: isV4
+        ? '已找到微信 4.x 自定义表情（加密存储），导入时会自动解密并将动态表情转为 GIF'
+        : '已找到微信自定义表情目录',
+    });
+  } else {
+    result.push({
+      platform: 'wechat',
+      displayName: '微信',
+      paths: [],
+      estimatedCount: 0,
+      available: false,
+      note: '未找到微信表情目录，请确认微信已在电脑上登录过',
+    });
+  }
+
+  const qqPaths = QQAdapter.findDefaultPaths();
+  if (qqPaths.length > 0) {
+    const count = qqPaths.reduce((sum, p) => sum + QQAdapter.countStickers(p), 0);
+    result.push({
+      platform: 'qq',
+      displayName: 'QQ',
+      paths: qqPaths,
+      estimatedCount: count,
+      available: count > 0,
+      note: '已找到 QQ 收藏表情（个人表情）',
+    });
+  } else {
+    result.push({
+      platform: 'qq',
+      displayName: 'QQ',
+      paths: [],
+      estimatedCount: 0,
+      available: false,
+      note: '未找到 QQ 收藏表情目录，请确认 QQ 已在电脑上登录过',
+    });
+  }
+  return result;
 }
 
 export { adapterRegistry } from './adapter-registry';

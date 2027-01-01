@@ -6,10 +6,15 @@ import {
   SearchOutlined,
   DeleteOutlined,
   ImportOutlined,
+  WechatOutlined,
+  QqOutlined,
+  ReloadOutlined,
+  LoadingOutlined,
 } from '@ant-design/icons';
 import { PLATFORM_META, PLATFORM_ORDER } from '@shared/constants/platforms';
 import type { PlatformType } from '@shared/types/sticker';
 import type { ImportProgressEvent, ImportSummary } from '@shared/types/ipc';
+import type { LocalSourceInfo } from '@shared/types/platform';
 import { useUiStore } from '../../stores/ui-store';
 import { useStickerStore } from '../../stores/sticker-store';
 import { useCollectionStore } from '../../stores/collection-store';
@@ -32,16 +37,33 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<ImportProgressEvent | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
+  const [sources, setSources] = useState<LocalSourceInfo[]>([]);
+  const [discovering, setDiscovering] = useState(false);
+  const [activeSource, setActiveSource] = useState<string | null>(null);
   const pathsRef = useRef<string[]>([]);
   pathsRef.current = paths;
+
+  const runDiscovery = async () => {
+    setDiscovering(true);
+    try {
+      const found = await window.api.discoverLocalSources();
+      setSources(Array.isArray(found) ? found : []);
+    } catch {
+      setSources([]);
+    } finally {
+      setDiscovering(false);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
     setSummary(null);
     setProgress(null);
     setRunning(false);
+    setActiveSource(null);
     setPlatform(settings?.lastImportPlatform || 'generic');
     setPaths(initialPaths && initialPaths.length ? Array.from(new Set(initialPaths)) : []);
+    void runDiscovery();
   }, [open, initialPaths]);
 
   useEffect(() => {
@@ -75,19 +97,16 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
     message.success(`找到 ${found.length} 个目录`);
   };
 
-  const handleStart = async () => {
-    if (paths.length === 0) {
-      message.warning('请先选择图片或文件夹');
-      return;
-    }
+  const runImport = async (importPaths: string[], importPlatform: PlatformType, sourcePlatform: string | null) => {
     setRunning(true);
+    setActiveSource(sourcePlatform);
     setSummary(null);
     setProgress({ current: 0, total: 0, imported: 0, duplicates: 0, failed: 0 });
     try {
-      if (platform !== settings?.lastImportPlatform) {
-        void updateSettings({ lastImportPlatform: platform });
+      if (importPlatform !== settings?.lastImportPlatform) {
+        void updateSettings({ lastImportPlatform: importPlatform });
       }
-      const result = await window.api.importStickers(paths, platform);
+      const result = await window.api.importStickers(importPaths, importPlatform);
       setSummary(result);
       if (result.imported > 0) {
         await refresh();
@@ -98,14 +117,30 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
       message.error(err?.message || '导入失败');
     } finally {
       setRunning(false);
+      setActiveSource(null);
     }
+  };
+
+  const handleQuickImport = async (source: LocalSourceInfo) => {
+    if (running || !source.available || source.paths.length === 0) return;
+    setPlatform(source.platform);
+    await runImport(source.paths, source.platform, source.platform);
+  };
+
+  const handleStart = async () => {
+    if (paths.length === 0) {
+      message.warning('请先选择图片或文件夹');
+      return;
+    }
+    await runImport(paths, platform, null);
   };
 
   const percent = useMemo(() => {
     if (!progress || !progress.total) return 0;
-    return Math.round((progress.current / progress.total) * 100);
+    return Math.min(100, Math.round((progress.current / progress.total) * 100));
   }, [progress]);
 
+  const scanning = running && (!progress || !progress.total);
   const platformDesc = PLATFORM_META[platform]?.description;
 
   return (
@@ -119,7 +154,63 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
       destroyOnClose
     >
       <div className="modal-section">
-        <Typography.Text strong>1. 选择来源平台</Typography.Text>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Typography.Text strong>一键导入本机微信 / QQ 表情</Typography.Text>
+          <Button
+            type="text"
+            size="small"
+            icon={<ReloadOutlined spin={discovering} />}
+            onClick={() => void runDiscovery()}
+            disabled={running || discovering}
+          >
+            重新扫描
+          </Button>
+        </div>
+        <div className="local-sources">
+          {discovering && sources.length === 0 && (
+            <div className="modal-hint"><LoadingOutlined /> 正在查找本机微信 / QQ 表情目录...</div>
+          )}
+          {!discovering && sources.length === 0 && (
+            <div className="modal-hint">未检测到本机微信或 QQ 表情目录，可手动选择文件夹导入。</div>
+          )}
+          {sources.map(src => {
+            const Icon = src.platform === 'wechat' ? WechatOutlined : QqOutlined;
+            const isActive = activeSource === src.platform;
+            return (
+              <div
+                key={src.platform}
+                className={`local-source-card is-${src.platform}${src.available ? ' is-available' : ''}`}
+              >
+                <div className="local-source-card__icon"><Icon /></div>
+                <div className="local-source-card__body">
+                  <div className="local-source-card__title">
+                    <span>{src.displayName} 表情</span>
+                    {src.available && (
+                      <span className="local-source-card__count">找到约 {src.estimatedCount} 个</span>
+                    )}
+                  </div>
+                  <div className="local-source-card__note" title={src.paths.join('\n') || src.note}>
+                    {src.note}
+                  </div>
+                </div>
+                <Button
+                  type="primary"
+                  size="small"
+                  icon={<ImportOutlined />}
+                  loading={isActive}
+                  disabled={!src.available || (running && !isActive)}
+                  onClick={() => void handleQuickImport(src)}
+                >
+                  {isActive ? '导入中' : '一键导入'}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="modal-section">
+        <Typography.Text strong>或手动选择来源</Typography.Text>
         <Select
           value={platform}
           onChange={v => setPlatform(v)}
@@ -131,7 +222,7 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
       </div>
 
       <div className="modal-section">
-        <Typography.Text strong>2. 选择图片或文件夹</Typography.Text>
+        <Typography.Text strong>选择图片或文件夹</Typography.Text>
         <Space wrap style={{ marginTop: 8 }}>
           <Button icon={<FileImageOutlined />} onClick={handlePickFiles} disabled={running}>选择图片文件</Button>
           <Button icon={<FolderOpenOutlined />} onClick={handlePickFolder} disabled={running}>选择文件夹</Button>
@@ -165,12 +256,14 @@ const ImportModal: React.FC<Props> = ({ open, onClose, initialPaths, onImported 
 
       {(running || progress) && (
         <div className="modal-section">
-          <Progress percent={percent} status={running ? 'active' : undefined} />
+          <Progress percent={scanning ? 100 : percent} status={running ? 'active' : undefined} />
           <div className="modal-hint">
-            {progress
-              ? `已处理 ${progress.current} / ${progress.total || '?'} · 导入 ${progress.imported} · 重复 ${progress.duplicates} · 失败 ${progress.failed}`
-              : ''}
-            {running && progress?.filename ? ` · ${progress.filename}` : ''}
+            {scanning && progress
+              ? (progress.filename || '正在扫描来源...')
+              : progress
+                ? `已处理 ${progress.current} / ${progress.total || '?'} · 导入 ${progress.imported} · 重复 ${progress.duplicates} · 失败 ${progress.failed}`
+                : ''}
+            {!scanning && running && progress?.filename ? ` · ${progress.filename}` : ''}
           </div>
         </div>
       )}

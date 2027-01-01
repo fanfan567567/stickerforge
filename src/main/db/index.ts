@@ -3,6 +3,7 @@ import { app } from 'electron';
 import { join } from 'path';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'fs';
 import { runMigrations } from './migrations/001_initial';
+import { runUsageMigration } from './migrations/002_usage';
 
 let db: Database | null = null;
 
@@ -40,6 +41,7 @@ export async function getDb(): Promise<Database> {
 
   instance.run('PRAGMA foreign_keys=ON');
   runMigrations(instance);
+  runUsageMigration(instance);
   db = instance;
   return instance;
 }

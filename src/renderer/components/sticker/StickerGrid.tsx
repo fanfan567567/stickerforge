@@ -84,6 +84,7 @@ const StickerGrid: React.FC<Props> = ({ onOpen, onImport }) => {
             <span style={{ width: 90 }}>尺寸</span>
             <span style={{ width: 70 }}>类型</span>
             <span style={{ width: 80 }}>大小</span>
+            <span style={{ width: 90 }}>使用次数</span>
           </div>
           {stickers.map(sticker => (
             <StickerCard

@@ -44,11 +44,14 @@ export class ImportService {
       importedIds: [], errors: [], cancelled: false,
     };
 
-    // 1) Scan sources
+    // 1) Scan sources (WeChat/QQ adapters may decrypt or convert files while scanning)
     const files: ScannedFile[] = [];
     for (const p of paths) {
       try {
-        const result = await adapter.scan(p);
+        this.emit({ current: 0, total: 0, filename: '正在扫描来源...', imported: 0, duplicates: 0, failed: 0 });
+        const result = await adapter.scan(p, (done, total, label) => {
+          this.emit({ current: done, total, filename: label, imported: 0, duplicates: 0, failed: 0 });
+        });
         files.push(...result.files);
         summary.skipped += result.skipped;
       } catch (err: any) {

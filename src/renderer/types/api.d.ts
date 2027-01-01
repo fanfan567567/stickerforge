@@ -2,7 +2,7 @@ import type { Sticker, PlatformType, ImageFormat, FilterOpts, PaginatedResult } 
 import type { Collection, CreateCollectionDTO, UpdateCollectionDTO, CollectionTreeNode } from '@shared/types/collection';
 import type { Tag, CreateTagDTO } from '@shared/types/tag';
 import type { AppSettings } from '@shared/types/settings';
-import type { ExportRequest, ExportSummary } from '@shared/types/platform';
+import type { ExportRequest, ExportSummary, LocalSourceInfo, SendToPlatformResult } from '@shared/types/platform';
 import type { ImportProgressEvent, ImportSummary, ExportProgressEvent, ConvertRequest, ConvertResultItem, AppInfo } from '@shared/types/ipc';
 
 interface StickerForgeAPI {
@@ -48,6 +48,8 @@ interface StickerForgeAPI {
   cancelImport: () => Promise<void>;
   exportStickers: (req: ExportRequest) => Promise<ExportSummary>;
   findDefaultPaths: (platform: PlatformType) => Promise<string[]>;
+  discoverLocalSources: () => Promise<LocalSourceInfo[]>;
+  sendStickerToPlatform: (stickerId: string, platform: 'wechat' | 'qq') => Promise<SendToPlatformResult>;
 
   openFileDialog: () => Promise<string[] | null>;
   openFolderDialog: (defaultPath?: string) => Promise<string | null>;
