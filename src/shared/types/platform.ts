@@ -197,3 +197,19 @@ export interface BatchAutoFavoriteResult {
   capacityAllowed: number;
   note?: string;
 }
+
+/**
+ * Result of sending selected stickers into the currently open Douyin chat.
+ * Douyin PC (8.8.1) has no local "import favorite sticker" entry, so StickerForge sends the
+ * animated GIFs to the current chat; the user finishes collecting them on the phone (long-press
+ * the received GIF → 添加到表情) or via Douyin's own right-click menu when available.
+ */
+export interface BatchDouyinSendResult {
+  ok: boolean;
+  error?: string;
+  platform: 'douyin';
+  requested: number;
+  sent: number;
+  failed: number;
+  note?: string;
+}

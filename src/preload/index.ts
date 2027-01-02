@@ -73,6 +73,7 @@ const api = {
     ipcRenderer.invoke('platform:stage-batch-import', stickerIds, platform),
   autoFavoriteQQ: (stickerIds: string[]) => ipcRenderer.invoke('platform:auto-favorite-qq', stickerIds),
   autoFavoriteWeChat: (stickerIds: string[]) => ipcRenderer.invoke('platform:auto-favorite-wechat', stickerIds),
+  sendDouyinBatch: (stickerIds: string[]) => ipcRenderer.invoke('platform:send-douyin-batch', stickerIds),
 
   // Dialogs / filesystem bridge
   openFileDialog: () => ipcRenderer.invoke('dialog:open-files'),

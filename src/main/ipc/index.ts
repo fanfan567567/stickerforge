@@ -14,6 +14,8 @@ import { copyStickerFileToChatClipboard } from '../utils/chat-clipboard';
 import { pasteIntoChat } from '../utils/chat-input';
 import { runQqAutoFavorite } from '../utils/qq-auto-favorite';
 import { runWechatAutoFavorite } from '../utils/wechat-auto-favorite';
+import { runDouyinSendBatch } from '../utils/douyin-send';
+import { writeStickerAsGif, looksAnimated } from '../utils/favorite-format';
 import { existsSync, readFileSync, copyFileSync, mkdirSync, rmSync, writeFileSync, unlinkSync } from 'fs';
 import { join, extname } from 'path';
 import { pathToFileURL } from 'url';
@@ -24,7 +26,7 @@ import { FORMAT_META } from '@shared/constants/formats';
 import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS, normalizeThemeId } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
-import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult, BatchImportStageResult, BatchAutoFavoriteResult } from '@shared/types/platform';
+import type { ExportRequest, SendToPlatformResult, BatchSendResult, BatchSendItemResult, BatchImportStageResult, BatchAutoFavoriteResult, BatchDouyinSendResult } from '@shared/types/platform';
 import type { ConvertRequest, StickerImageData, CreateStickerResult } from '@shared/types/ipc';
 import type { Database } from 'sql.js';
 
@@ -506,17 +508,27 @@ export async function initIpc(): Promise<void> {
         const extMatch = s.filePath.match(/\.[^.\\/]+$/);
         const ext = (extMatch ? extMatch[0] : '.png').toLowerCase();
         const base = String(s.name || 'sticker').replace(/[\\/:*?"<>|\r\n\t]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || 'sticker';
-        const qqSafe = ['.png', '.jpg', '.jpeg', '.gif'].includes(ext);
-        const outExt = qqSafe ? ext : '.png';
+        const animated = looksAnimated(s);
+        // QQ's picker accepts png/jpg/jpeg/gif. Animated WebP / APNG must become a real multi-frame
+        // GIF (previous code flattened them to a single-frame PNG, so QQ saved a static sticker).
+        let outExt: string;
+        if (ext === '.gif' || s.format === 'gif') outExt = '.gif';
+        else if (animated) outExt = '.gif';
+        else if (['.png', '.jpg', '.jpeg'].includes(ext)) outExt = ext;
+        else outExt = '.png';
         let filename = `${base}${outExt}`;
         let n = 2;
         while (usedNames.has(filename.toLowerCase())) filename = `${base}_${n++}${outExt}`;
         usedNames.add(filename.toLowerCase());
         const outPath = join(folderPath, filename);
-        if (qqSafe) {
+        if (outExt === '.gif' && (ext === '.gif' || s.format === 'gif') && !animated) {
+          copyFileSync(s.filePath, outPath);
+        } else if (outExt === '.gif') {
+          await writeStickerAsGif(s, outPath);
+        } else if (['.png', '.jpg', '.jpeg'].includes(ext)) {
           copyFileSync(s.filePath, outPath);
         } else {
-          // QQ's picker only accepts png/jpg/jpeg/gif — convert other formats (webp/bmp/tiff/avif) to PNG.
+          // Static webp/bmp/tiff/avif: QQ's picker doesn't accept them, convert to static PNG.
           const sharp = (await import('sharp')).default;
           const png = await sharp(s.filePath, { animated: false }).png().toBuffer();
           writeFileSync(outPath, png);
@@ -583,12 +595,13 @@ export async function initIpc(): Promise<void> {
   });
 
   /**
-   * WeChat 4.x only shows 添加到表情 on messages it recognizes as stickers (GIF). Convert every
-   * selected sticker to a GIF in a temp folder so the WeChat auto-favorite script can send them
-   * into the current chat and use that menu item for each one.
+   * QQ / WeChat store custom emoji as "stickers" only when the message is a GIF. To keep animated
+   * WebP / APNG moving, every selected sticker is turned into a real multi-frame GIF in a temp
+   * folder (writeStickerAsGif decodes all frames and re-encodes them, unlike the old sharp static
+   * path that silently flattened animations).
    */
-  async function stageWechatFavoriteGifs(ids: string[]): Promise<{ folderPath: string; files: string[] }> {
-    const folderPath = join(app.getPath('temp'), `StickerForge-微信自动收藏-${Date.now().toString(36)}`);
+  async function stageFavoriteGifs(ids: string[], prefix: string): Promise<{ folderPath: string; files: string[] }> {
+    const folderPath = join(app.getPath('temp'), `StickerForge-${prefix}-${Date.now().toString(36)}`);
     mkdirSync(folderPath, { recursive: true });
     const files: string[] = [];
     const usedNames = new Set<string>();
@@ -596,19 +609,13 @@ export async function initIpc(): Promise<void> {
       const s = stickerService.getStickerById(id);
       if (!s || !existsSync(s.filePath)) continue;
       try {
-        const ext = extname(s.filePath).toLowerCase();
         const base = String(s.name || 'sticker').replace(/[\\/:*?"<>|\r\n\t]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || 'sticker';
         let filename = `${base}.gif`;
         let n = 2;
         while (usedNames.has(filename.toLowerCase())) filename = `${base}_${n++}.gif`;
         usedNames.add(filename.toLowerCase());
         const outPath = join(folderPath, filename);
-        if (ext === '.gif') {
-          copyFileSync(s.filePath, outPath);
-        } else {
-          const sharp = (await import('sharp')).default;
-          await sharp(s.filePath, { animated: false }).gif().toFile(outPath);
-        }
+        await writeStickerAsGif(s, outPath);
         files.push(outPath);
       } catch { /* skip unreadable / unconvertible */ }
     }
@@ -624,7 +631,7 @@ export async function initIpc(): Promise<void> {
     }
     let folderPath = '';
     try {
-      const staged = await stageWechatFavoriteGifs(ids);
+      const staged = await stageFavoriteGifs(ids, '微信自动收藏');
       folderPath = staged.folderPath;
       if (staged.files.length === 0) {
         return { ...base, ok: false, error: '选中的表情包文件都不存在或无法转换，无法准备批量添加' };
@@ -645,6 +652,45 @@ export async function initIpc(): Promise<void> {
       };
     } catch (err: any) {
       return { ...base, ok: false, error: err?.message || '自动添加到微信收藏失败' };
+    } finally {
+      if (folderPath) { try { rmSync(folderPath, { recursive: true, force: true }); } catch { /* ignore */ } }
+    }
+  });
+
+  /**
+   * Douyin PC 8.8.1 has no local "add favorite emoji" entry (the heart tab has no +, and a local GIF
+   * sent to a chat shows only 回复/复制/分享/多选/下载/撤回/删除 on right-click). So this sends the
+   * selected stickers as animated GIFs into the currently open Douyin chat and the user finishes the
+   * collection on the phone (long-press the GIF → 添加到表情).
+   */
+  ipcMain.handle('platform:send-douyin-batch', async (_e, rawIds: string[]): Promise<BatchDouyinSendResult> => {
+    const ids = Array.from(new Set(Array.isArray(rawIds) ? rawIds : [])).filter(Boolean);
+    const base = { platform: 'douyin' as const, requested: ids.length, sent: 0, failed: 0 };
+    if (ids.length === 0) {
+      return { ...base, ok: false, error: '请先选择要发送的表情包' };
+    }
+    let folderPath = '';
+    try {
+      const staged = await stageFavoriteGifs(ids, '抖音动图发送');
+      folderPath = staged.folderPath;
+      if (staged.files.length === 0) {
+        return { ...base, ok: false, error: '选中的表情包文件都不存在或无法转换，无法发送' };
+      }
+      const auto = await runDouyinSendBatch(staged.files);
+      const note = auto.ok
+        ? `已把 ${auto.sent} 个动图发送到抖音当前聊天${auto.failed > 0 ? `；${auto.failed} 个未成功` : ''}。在手机抖音打开这个聊天，长按刚收到的动图 →「添加到表情」即可收藏（动图会保留）。`
+        : undefined;
+      return {
+        ...base,
+        ok: auto.ok,
+        error: auto.ok ? undefined : (auto.error || '发送到抖音聊天失败'),
+        requested: auto.requested || ids.length,
+        sent: auto.sent,
+        failed: auto.failed,
+        note,
+      };
+    } catch (err: any) {
+      return { ...base, ok: false, error: err?.message || '发送到抖音聊天失败' };
     } finally {
       if (folderPath) { try { rmSync(folderPath, { recursive: true, force: true }); } catch { /* ignore */ } }
     }
