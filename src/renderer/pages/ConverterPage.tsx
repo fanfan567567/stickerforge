@@ -13,9 +13,9 @@ import { formatBytes, formatLabel } from '../utils/format';
 const FORMAT_OPTIONS: { value: ImageFormat; label: string }[] = [
   { value: 'gif', label: 'GIF（动图，微信/QQ 通用）' },
   { value: 'webp', label: 'WebP（支持透明与动图）' },
-  { value: 'apng', label: 'APNG（高清动图 PNG）' },
-  { value: 'png', label: 'PNG（静态）' },
-  { value: 'jpg', label: 'JPEG（静态，有损）' },
+  { value: 'apng', label: 'APNG（高清动图）' },
+  { value: 'png', label: 'PNG（静态，只保留第一帧）' },
+  { value: 'jpg', label: 'JPEG（静态，有损，只保留第一帧）' },
 ];
 
 const ConverterPage: React.FC = () => {
@@ -40,6 +40,7 @@ const ConverterPage: React.FC = () => {
   );
 
   const isLossless = targetFormat === 'png';
+  const isStaticTarget = targetFormat === 'png' || targetFormat === 'jpg';
 
   const pickDir = async () => {
     const dir = await window.api.openFolderDialog(outputDir || appInfo?.exportsPath);
@@ -151,9 +152,20 @@ const ConverterPage: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Switch checked={preserveAnimation} onChange={setPreserveAnimation} />
-                <Typography.Text>保留动画（关闭后只保留第一帧）</Typography.Text>
+                <Switch checked={preserveAnimation && !isStaticTarget} onChange={setPreserveAnimation} disabled={isStaticTarget} />
+                <Typography.Text type={isStaticTarget ? 'secondary' : undefined}>
+                  保留动画（关闭后只保留第一帧）
+                </Typography.Text>
               </div>
+
+              {isStaticTarget && (
+                <Alert
+                  type="info"
+                  showIcon
+                  message="PNG / JPEG 是静态格式，转换后不会动"
+                  description="动图只保留第一帧。想保留动画请把目标格式选为 GIF、WebP 或 APNG；APNG 画质最好、GIF 微信/QQ 通用性最好。"
+                />
+              )}
 
               <div>
                 <Typography.Text>输出目录（留空则保存到软件默认导出目录）</Typography.Text>

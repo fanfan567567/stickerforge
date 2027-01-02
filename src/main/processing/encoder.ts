@@ -207,9 +207,10 @@ function buildApng(frames: RawFrame[], pngs: Buffer[], loopCount: number): Buffe
     parts.push(pngChunk('IDAT', idat));
     for (let i = 1; i < total; i++) {
       const { idat: frameIdat } = parsePng(pngs[i]);
+      // APNG requires strictly increasing sequence numbers: fcTL first, then fdAT.
+      parts.push(makeFctl(frames[i]));
       const seqBuf = Buffer.alloc(4);
       seqBuf.writeUInt32BE(seq++, 0);
-      parts.push(makeFctl(frames[i]));
       parts.push(pngChunk('fdAT', Buffer.concat([seqBuf, frameIdat])));
     }
   }

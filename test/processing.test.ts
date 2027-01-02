@@ -5,7 +5,7 @@ import { join } from 'path';
 import sharp from 'sharp';
 import { detectFormat } from '../src/main/processing/format-detector';
 import { decodeAuto, decodeGif } from '../src/main/processing/decoder';
-import { encode } from '../src/main/processing/encoder';
+import { encode, outputExtension } from '../src/main/processing/encoder';
 import { importFile } from '../src/main/processing/pipeline';
 import type { NormalizedSticker, FrameBuffer } from '../src/shared/types/sticker';
 
@@ -49,6 +49,7 @@ describe('format detection', () => {
     expect(detectFormat(gif)).toBe('gif');
     expect(detectFormat(webp)).toBe('webp');
     expect(detectFormat(Buffer.from('not an image'))).toBeNull();
+    expect(outputExtension('apng')).toBe('.apng');
   });
 });
 
@@ -70,6 +71,18 @@ describe('decoding', () => {
     expect(decoded.isAnimated).toBe(true);
     expect(decoded.frames[1].data[0]).toBe(0);
     expect(decoded.frames[1].data[1]).toBe(255);
+  });
+
+  it('decodes every APNG frame with the right pixels and delays', async () => {
+    const apng = await encode(makeAnimatedSticker(), 'apng');
+    const decoded = await decodeAuto(apng);
+    expect(decoded.isAnimated).toBe(true);
+    expect(decoded.frames.length).toBe(3);
+    expect([decoded.frames[0].data[0], decoded.frames[0].data[1], decoded.frames[0].data[2]]).toEqual([255, 0, 0]);
+    expect([decoded.frames[1].data[0], decoded.frames[1].data[1], decoded.frames[1].data[2]]).toEqual([0, 255, 0]);
+    expect([decoded.frames[2].data[0], decoded.frames[2].data[1], decoded.frames[2].data[2]]).toEqual([0, 0, 255]);
+    expect(decoded.frames.every(f => f.delayMs === 120)).toBe(true);
+    expect(decoded.durationMs).toBe(360);
   });
 
   it('decodes static PNG and JPG', async () => {
@@ -97,6 +110,14 @@ describe('encoding', () => {
 
     const apng = await encode(sticker, 'apng');
     expect(detectFormat(apng)).toBe('apng');
+    expect((await decodeAuto(apng)).frames.length).toBe(3);
+
+    // converting APNG back to GIF / WebP must still contain every frame
+    const fromApng = await decodeAuto(apng);
+    const gifFromApng = await encode(fromApng, 'gif', { preserveAnimation: true });
+    expect(decodeGif(gifFromApng).frames.length).toBe(3);
+    const webpFromApng = await encode(fromApng, 'webp', { preserveAnimation: true });
+    expect((await decodeAuto(webpFromApng)).frames.length).toBe(3);
 
     // static targets collapse to one frame
     const png = await encode(sticker, 'png');

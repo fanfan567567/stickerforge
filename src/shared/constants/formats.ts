@@ -32,7 +32,7 @@ export const FORMAT_META: Record<ImageFormat, FormatMeta> = {
   },
   apng: {
     format: 'apng',
-    extension: '.png',
+    extension: '.apng',
     mimeType: 'image/apng',
     supportsAnimation: true,
     supportsTransparency: true,
