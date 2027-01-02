@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Typography, Card, Select, Button, Slider, InputNumber, message, Table, Tag, Space, Input, Switch, Alert,
+  Typography, Card, Select, Button, Slider, InputNumber, message, Table, Tag, Space, Input, Switch, Alert, Modal,
 } from 'antd';
 import { SwapOutlined, PlayCircleOutlined, FolderOpenOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -11,9 +11,9 @@ import type { ConvertResultItem } from '@shared/types/ipc';
 import { formatBytes, formatLabel } from '../utils/format';
 
 const FORMAT_OPTIONS: { value: ImageFormat; label: string }[] = [
-  { value: 'gif', label: 'GIF（动图，微信/QQ 通用）' },
-  { value: 'webp', label: 'WebP（支持透明与动图）' },
-  { value: 'apng', label: 'APNG（高清动图）' },
+  { value: 'gif', label: 'GIF（动图，微信/QQ/系统相册通用）' },
+  { value: 'webp', label: 'WebP（动图，支持透明）' },
+  { value: 'apng', label: 'APNG（高清动图，建议软件内或浏览器查看）' },
   { value: 'png', label: 'PNG（静态，只保留第一帧）' },
   { value: 'jpg', label: 'JPEG（静态，有损，只保留第一帧）' },
 ];
@@ -33,6 +33,7 @@ const ConverterPage: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
   const [results, setResults] = useState<ConvertResultItem[]>([]);
+  const [previewItem, setPreviewItem] = useState<ConvertResultItem | null>(null);
 
   const selectedStickers = useMemo(
     () => stickers.filter(s => selectedIds.includes(s.id)),
@@ -54,6 +55,7 @@ const ConverterPage: React.FC = () => {
     }
     setRunning(true);
     setResults([]);
+    setPreviewItem(null);
     setDoneCount(0);
     const collected: ConvertResultItem[] = [];
 
@@ -89,6 +91,18 @@ const ConverterPage: React.FC = () => {
     const failed = collected.length - ok;
     if (failed === 0) message.success(`转换完成，共 ${ok} 个`);
     else message.warning(`转换完成：成功 ${ok} 个，失败 ${failed} 个`);
+    // 单个转换时直接弹出预览：动图会在软件内循环播放，不用依赖系统看图软件。
+    if (collected.length === 1 && collected[0].ok && collected[0].previewUrl) {
+      setPreviewItem(collected[0]);
+    }
+  };
+
+  const formatOptionLabel: Record<string, string> = {
+    gif: 'GIF',
+    webp: 'WebP',
+    apng: 'APNG',
+    png: 'PNG',
+    jpg: 'JPEG',
   };
 
   const effectiveQuality = targetFormat === 'webp' ? Math.max(quality, 0) : quality;
@@ -103,7 +117,7 @@ const ConverterPage: React.FC = () => {
           </Typography.Text>
         </div>
         {selectedIds.length > 0 && (
-          <Button type="link" onClick={() => { clearSelection(); setResults([]); }}>清空已选</Button>
+          <Button type="link" onClick={() => { clearSelection(); setResults([]); setPreviewItem(null); }}>清空已选</Button>
         )}
       </div>
 
@@ -119,6 +133,9 @@ const ConverterPage: React.FC = () => {
                   options={FORMAT_OPTIONS}
                   style={{ width: '100%', marginTop: 6 }}
                 />
+                <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: 6 }}>
+                  选 GIF / WebP / APNG 才会保留动画；转换完成后会自动在软件内循环播放预览。
+                </Typography.Text>
               </div>
 
               {targetFormat !== 'png' && targetFormat !== 'apng' && (
@@ -223,7 +240,29 @@ const ConverterPage: React.FC = () => {
                   pagination={false}
                   scroll={{ y: 420 }}
                   columns={[
-                    { title: '表情包', dataIndex: 'name', key: 'name', ellipsis: true },
+                    {
+                      title: '表情包', dataIndex: 'name', key: 'name', ellipsis: true,
+                      render: (_: any, r: ConvertResultItem) => (
+                        r.ok && r.previewUrl ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                            <img
+                              src={r.previewUrl}
+                              alt=""
+                              style={{
+                                width: 44, height: 44, flex: '0 0 44px', objectFit: 'contain', borderRadius: 8,
+                                background: 'repeating-conic-gradient(rgba(127,127,127,0.18) 0% 25%, transparent 0% 50%) 50% / 12px 12px',
+                              }}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.name}>{r.name}</div>
+                              <div style={{ fontSize: 11, opacity: 0.68 }}>
+                                {r.isAnimated ? `动图 · ${r.frameCount || 1} 帧（循环播放）` : '静态图 · 1 帧'}
+                              </div>
+                            </div>
+                          </div>
+                        ) : r.name
+                      ),
+                    },
                     {
                       title: '状态', dataIndex: 'ok', key: 'ok', width: 82,
                       render: (ok: boolean) => ok
@@ -236,6 +275,9 @@ const ConverterPage: React.FC = () => {
                         <div>
                           <div className="result-size">{formatBytes(r.sizeBefore)} → {formatBytes(r.sizeAfter)}</div>
                           <Space size={4}>
+                            {r.previewUrl && (
+                              <Button size="small" type="link" onClick={() => setPreviewItem(r)}>预览</Button>
+                            )}
                             <Button size="small" type="link" onClick={() => window.api.showItem(r.outputPath!)}>打开位置</Button>
                             <Button size="small" type="link" onClick={() => window.api.openPath(outputDir.trim() || appInfo?.exportsPath + '\\convert' || '')}>目录</Button>
                           </Space>
@@ -251,6 +293,60 @@ const ConverterPage: React.FC = () => {
           </Card>
         </div>
       </div>
+
+      <Modal
+        open={!!previewItem}
+        onCancel={() => setPreviewItem(null)}
+        centered
+        width={420}
+        title={previewItem
+          ? (previewItem.isAnimated
+            ? `转换结果预览 · ${formatOptionLabel[previewItem.outputFormat || ''] || previewItem.outputFormat} · 动图 ${previewItem.frameCount || 1} 帧`
+            : `转换结果预览 · ${formatOptionLabel[previewItem.outputFormat || ''] || previewItem.outputFormat} · 静态图 1 帧`)
+          : ''}
+        footer={[
+          <Button
+            key="loc"
+            icon={<FolderOpenOutlined />}
+            onClick={() => { if (previewItem?.outputPath) window.api.showItem(previewItem.outputPath); }}
+          >
+            打开位置
+          </Button>,
+          <Button key="close" type="primary" onClick={() => setPreviewItem(null)}>关闭</Button>,
+        ]}
+      >
+        {previewItem && previewItem.previewUrl && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+            <div
+              style={{
+                width: '100%', minHeight: 260, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                borderRadius: 12, padding: 12, boxSizing: 'border-box',
+                background: 'repeating-conic-gradient(rgba(127,127,127,0.18) 0% 25%, transparent 0% 50%) 50% / 20px 20px',
+              }}
+            >
+              <img
+                key={previewItem.previewUrl}
+                src={previewItem.previewUrl}
+                alt="转换结果预览"
+                style={{ maxWidth: '100%', maxHeight: 320, objectFit: 'contain', display: 'block' }}
+              />
+            </div>
+            {previewItem.isAnimated ? (
+              <Typography.Text type="secondary" style={{ fontSize: 12, textAlign: 'center' }}>
+                这里播放的是转换后的文件本身，动图会一直循环。Windows 资源管理器缩略图和部分系统看图软件只显示第一帧，属于预览限制，不代表文件是静态图；发微信/QQ 优先用 GIF 或 WebP 更稳妥。
+              </Typography.Text>
+            ) : (
+              <Alert
+                type="warning"
+                showIcon
+                message="当前结果是静态图（只保留第一帧）"
+                description="目标格式 PNG / JPEG 不支持动画。想要动图请关闭预览，把目标格式改成 GIF / WebP / APNG 后重新转换。"
+                style={{ width: '100%' }}
+              />
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

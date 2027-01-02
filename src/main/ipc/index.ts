@@ -19,6 +19,8 @@ import { join, extname } from 'path';
 import { pathToFileURL } from 'url';
 import { execFile } from 'child_process';
 import { v7 as uuidv7 } from 'uuid';
+import { randomUUID } from 'crypto';
+import { FORMAT_META } from '@shared/constants/formats';
 import type { AppSettings } from '@shared/types/settings';
 import { DEFAULT_SETTINGS, normalizeThemeId } from '@shared/types/settings';
 import type { PlatformType } from '@shared/types/sticker';
@@ -43,6 +45,9 @@ const mediaCache = new Map<string, { filePath: string; thumbnailPath: string }>(
 function cacheSticker(s: { id: string; filePath: string; thumbnailPath: string }): void {
   mediaCache.set(s.id, { filePath: s.filePath, thumbnailPath: s.thumbnailPath });
 }
+
+/** token -> converted output file, served by sticker://converted/<token> for in-app animation preview */
+const convertedMedia = new Map<string, { filePath: string; mimeType: string }>();
 
 function resolveMedia(id: string, kind: string): string | null {
   let entry = mediaCache.get(id);
@@ -206,6 +211,17 @@ export async function initIpc(): Promise<void> {
       const url = new URL(request.url);
       const kind = url.hostname;
       const id = decodeURIComponent(url.pathname.replace(/^\//, ''));
+      if (kind === 'converted') {
+        const entry = convertedMedia.get(id);
+        if (entry && existsSync(entry.filePath)) {
+          return new Response(new Uint8Array(readFileSync(entry.filePath)) as any, {
+            headers: {
+              'content-type': entry.mimeType,
+              'cache-control': 'no-store',
+            },
+          });
+        }
+      }
       if ((kind === 'thumb' || kind === 'media') && /^[a-zA-Z0-9-]+$/.test(id)) {
         const filePath = resolveMedia(id, kind);
         if (filePath && existsSync(filePath)) {
@@ -741,7 +757,19 @@ export async function initIpc(): Promise<void> {
   ipcMain.handle('conversion:start', async (_e, req: ConvertRequest) => {
     const sticker = stickerService.getStickerById(req.stickerId);
     if (!sticker) return { stickerId: req.stickerId, name: '', ok: false, error: '表情包不存在' };
-    return conversionService.convert(sticker, req);
+    const result = await conversionService.convert(sticker, req);
+    if (result.ok && result.outputPath) {
+      const outputFormat = result.outputFormat || req.targetFormat;
+      const meta = FORMAT_META[outputFormat];
+      const preserve = req.options?.preserveAnimation !== false;
+      const isAnimated = !!sticker.isAnimated && preserve && !!meta?.supportsAnimation;
+      const token = randomUUID();
+      convertedMedia.set(token, { filePath: result.outputPath, mimeType: meta?.mimeType || 'application/octet-stream' });
+      result.previewUrl = `sticker://converted/${token}`;
+      result.isAnimated = isAnimated;
+      result.frameCount = isAnimated ? Math.max(1, sticker.frameCount || 1) : 1;
+    }
+    return result;
   });
 
   ipcMain.handle('conversion:history', (_e, opts: any) => {
